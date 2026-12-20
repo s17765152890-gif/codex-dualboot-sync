@@ -1,0 +1,20 @@
+{
+  "name": "dualboot-tools",
+  "interface": {
+    "displayName": "DualBoot Tools"
+  },
+  "plugins": [
+    {
+      "name": "codex-dualboot-sync",
+      "source": {
+        "source": "local",
+        "path": "./plugins/codex-dualboot-sync"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Developer Tools"
+    }
+  ]
+}

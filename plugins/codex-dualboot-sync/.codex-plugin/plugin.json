@@ -1,0 +1,40 @@
+{
+  "name": "codex-dualboot-sync",
+  "version": "0.1.0",
+  "description": "Encrypted, local Codex session sync between macOS and Windows, with numbered conflict branches.",
+  "author": {
+    "name": "xiangguo bai"
+  },
+  "homepage": "https://github.com/s17765152890-gif/codex-dualboot-sync",
+  "repository": "https://github.com/s17765152890-gif/codex-dualboot-sync",
+  "license": "MIT",
+  "keywords": [
+    "codex",
+    "macos",
+    "windows",
+    "dual-boot",
+    "session-sync",
+    "mcp"
+  ],
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "Codex 双系统会话同步",
+    "shortDescription": "在 macOS 和 Windows 间自动续接会话",
+    "longDescription": "用本地加密目录双向同步 Windows 和 macOS 的 Codex 会话。个人统一模式可以汇集 CC Switch 多配置的历史，分歧按 (fork)、(fork2) 依次保留。",
+    "developerName": "xiangguo bai",
+    "category": "Developer Tools",
+    "capabilities": [
+      "Read",
+      "Write"
+    ],
+    "brandColor": "#13695E",
+    "logo": "./assets/logo.svg",
+    "composerIcon": "./assets/logo.svg",
+    "defaultPrompt": [
+      "查看双系统会话同步状态",
+      "预览这次会同步哪些会话",
+      "立即同步并核对结果"
+    ]
+  }
+}

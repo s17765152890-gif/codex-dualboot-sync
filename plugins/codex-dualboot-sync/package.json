@@ -1,0 +1,45 @@
+{
+  "name": "@baixiangguo/codex-dualboot-sync",
+  "version": "0.1.0",
+  "description": "Encrypted, local Codex session sync between macOS and Windows, with numbered conflict branches.",
+  "author": {
+    "name": "xiangguo bai"
+  },
+  "homepage": "https://github.com/s17765152890-gif/codex-dualboot-sync",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/s17765152890-gif/codex-dualboot-sync.git",
+    "directory": "plugins/codex-dualboot-sync"
+  },
+  "license": "MIT",
+  "keywords": [
+    "codex",
+    "macos",
+    "windows",
+    "dual-boot",
+    "session-sync",
+    "mcp"
+  ],
+  "type": "module",
+  "bin": {
+    "codex-dualboot-sync": "src/cli.mjs"
+  },
+  "files": [
+    "plugin.json",
+    ".codex-plugin/plugin.json",
+    "mcp.json",
+    ".mcp.json",
+    "skills",
+    "src",
+    "assets",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22.16.0"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  }
+}

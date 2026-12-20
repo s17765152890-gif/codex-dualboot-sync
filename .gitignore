@@ -1,0 +1,15 @@
+node_modules/
+*.log
+*.tgz
+*.zip
+*.jsonl
+*.sqlite*
+.env*
+.npmrc
+*.key
+.DS_Store
+._*
+coverage/
+.private/
+vault/
+dist/
