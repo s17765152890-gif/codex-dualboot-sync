@@ -133,7 +133,42 @@ function remap(buf, from, to) {
   }
   return changed ? Buffer.from(JSON.stringify(o) + '\n') : buf
 }
+// Stable identifiers are useful for ancestry. Some migration tools regenerate all of
+// them, so a separate content fingerprint covers messages, attachments and tool data.
+function canonical(x) {
+  if (Array.isArray(x)) return x.map(canonical)
+  if (!x || typeof x !== 'object') return x
+  return Object.fromEntries(
+    Object.keys(x)
+      .sort()
+      .map((k) => [k, canonical(x[k])]),
+  )
+}
+function fingerprintEvent(digest, row) {
+  const e = row.payload
+  let value
+  if (row.type === 'response_item' && e.type !== 'reasoning') {
+    const { id, ...copy } = e
+    if (copy.internal_chat_message_metadata_passthrough) {
+      const { turn_id, ...other } = copy.internal_chat_message_metadata_passthrough
+      copy.internal_chat_message_metadata_passthrough = other
+    }
+    value = copy
+  } else if (row.type === 'event_msg') {
+    if (e.type === 'item_completed') {
+      const { id, client_id, ...item } = e.item
+      value = item
+    } else if (['task_started', 'task_complete', 'turn_aborted'].includes(e.type)) value = e.type
+    else if (['user_message', 'agent_message'].includes(e.type)) {
+      value = [e.type, e.message]
+      for (const key of ['images', 'local_images', 'attachments', 'text_elements', 'input_images'])
+        if (e[key]?.length) value.push([key, e[key]])
+    }
+  } else if (row.type === 'compacted') value = e
+  if (value !== undefined) digest.update(JSON.stringify([row.type, canonical(value)]) + '\n')
+}
 export function analyze(records) {
+  const fingerprint = createHash('sha256')
   let meta,
     turn,
     offset = 0,
@@ -160,6 +195,7 @@ export function analyze(records) {
       continue
     }
     check(row.type !== 'session_meta', 'repeat-header')
+    fingerprintEvent(fingerprint, row)
     if (row.type === 'event_msg' && e.type === 'task_started') {
       // Codex classifies an unclosed turn followed by another task as interrupted.
       if (turn) {
@@ -225,7 +261,22 @@ export function analyze(records) {
   }
   check(!turn, 'unfinished-turn')
   check(summary.length && summary.some((t) => t.texts.length), 'no-readable-turns')
-  return { meta, summary, turns: summary.map((t) => t.digest), size: offset, recordsSeen }
+  const first = summary[0]
+  // Preserve fork identity across migrations which rewrite item IDs. This marker
+  // only groups branches for display. It cannot authorize an append or an archive.
+  const ancestry =
+    idPattern.test(first.id) && first.texts.length
+      ? hash(JSON.stringify([first.id, first.texts]))
+      : undefined
+  return {
+    meta,
+    summary,
+    turns: summary.map((t) => t.digest),
+    size: offset,
+    recordsSeen,
+    contentKey: fingerprint.digest('hex'),
+    ancestry,
+  }
 }
 export function inspect(row, owner, parents) {
   const stamp = statKey(row.file)

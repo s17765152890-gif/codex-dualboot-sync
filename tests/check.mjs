@@ -64,7 +64,7 @@ const expected = [
   'plugin.json',
   'skills/session-sync/SKILL.md',
   'src/launch-macos.sh',
-  ...'cli codex common history library mcp plan preserve setup sync transfer vault'
+  ...'cli codex common display duplicates equivalents history library mcp plan preserve setup sync transfer vault view'
     .split(' ')
     .map((n) => 'src/' + n + '.mjs'),
 ].sort()

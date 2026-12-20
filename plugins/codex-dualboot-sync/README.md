@@ -8,7 +8,7 @@
 
 这是社区开发的本地 Codex 插件。它包含可在对话里调用的 MCP 工具、一项工作流技能和一个命令行程序。运行时只用 Node.js 内置模块。
 
-> **0.1.1 公开测试版**。插件使用 Codex 的实验性本地会话接口和磁盘格式。已用 Windows 版 Codex 在隔离环境中做双向读写测试。macOS 的路径转换已经测试，仍需真机验证。首次使用前建议备份两端的 Codex 数据。两端应使用相近版本。
+> **0.2.0 公开测试版**。插件使用 Codex 的实验性本地会话接口和磁盘格式。已用 Windows 版 Codex 在隔离环境中做双向读写测试。macOS 的路径转换已经测试，仍需真机验证。首次使用前建议备份两端的 Codex 数据。两端应使用相近版本。
 
 ## 准备
 
@@ -32,8 +32,8 @@
 **第一端，例如 Windows PowerShell**
 
 ```powershell
-npx --yes @baixiangguo/codex-dualboot-sync@0.1.1 setup --unified --shared 'E:\CodexDualBootVault'
-npx --yes @baixiangguo/codex-dualboot-sync@0.1.1 pair-code
+npx --yes @baixiangguo/codex-dualboot-sync@0.2.0 setup --unified --shared 'E:\CodexDualBootVault'
+npx --yes @baixiangguo/codex-dualboot-sync@0.2.0 pair-code
 ```
 
 第二条命令只在本机交互终端显示配对码。请私下保存，切换系统后需要输入一次。配对码是长期解密密钥，不能发到聊天、工单或共享目录。
@@ -41,7 +41,7 @@ npx --yes @baixiangguo/codex-dualboot-sync@0.1.1 pair-code
 **第二端，例如 macOS 终端**
 
 ```bash
-npx --yes @baixiangguo/codex-dualboot-sync@0.1.1 setup --unified --join --shared '/Volumes/DataE/CodexDualBootVault'
+npx --yes @baixiangguo/codex-dualboot-sync@0.2.0 setup --unified --join --shared '/Volumes/DataE/CodexDualBootVault'
 ```
 
 在终端提示时粘贴配对码并回车，输入不会显示。首次同步大库可能需要较长时间，等命令完成后重启 Codex。配对完成后，两端都可以发送和接收会话。
@@ -61,10 +61,11 @@ npx --yes @baixiangguo/codex-dualboot-sync@0.1.1 setup --unified --join --shared
 
 ## 常用命令
 
-也可执行 `npm install -g @baixiangguo/codex-dualboot-sync` 后直接使用下面的命令。若未全局安装，将命令开头的 `codex-dualboot-sync` 换成 `npx --yes @baixiangguo/codex-dualboot-sync@0.1.1`。
+也可执行 `npm install -g @baixiangguo/codex-dualboot-sync` 后直接使用下面的命令。若未全局安装，将命令开头的 `codex-dualboot-sync` 换成 `npx --yes @baixiangguo/codex-dualboot-sync@0.2.0`。
 
 ```text
 codex-dualboot-sync status --brief
+codex-dualboot-sync view
 codex-dualboot-sync library --search "项目关键词"
 codex-dualboot-sync label --id <分支ID> --label "中文别名"
 codex-dualboot-sync preview
@@ -80,27 +81,53 @@ codex-dualboot-sync resume
 - `audit` 逐个解密核对会话内容和恢复记录。临时文件仅位于本机用户目录。
 - `library` 用于查看本地库。带 `recovery` 的记录只供恢复，子任务不会作为独立聊天出现在侧栏。可以用 `extract --id <ID> --out <绝对文件路径>` 导出明文快照或原始压缩文件。仅写入新文件，目标目录需支持硬链接。请保护导出的文件。
 
+## 按文件夹查看和整理会话
+
+`view` 在本机生成 `$CODEX_HOME/dualboot-sync/library.html`。在浏览器打开命令返回的文件，可按文件夹、标题、标签或 ID 查找会话，按 `/` 进入搜索，按 Esc 清除筛选。点击标题打开本机 Codex。它是一份可重复生成的静态快照，含明文标题、路径、标签和链接，请勿外发。页面不包含聊天正文、密钥或远程脚本。
+
+**整理功能需要在两端分别开启**。新用户可以在 `setup` 时添加 `--organize`。要先查看数量，可同时添加 `--manual`，再执行 `preview --brief`。老用户升级后可执行以下命令。
+
+```text
+codex-dualboot-sync pause
+codex-dualboot-sync organize-on
+codex-dualboot-sync audit --index
+codex-dualboot-sync preview --brief
+codex-dualboot-sync sync --brief
+codex-dualboot-sync resume
+```
+
+- 先核对 `titlesUpdated`、`projectsCreated`、`projectsLinked`、`duplicateCandidates` 和 `skipped`。预览不改会话，实际归档前会逐轮回读。刚收到的新会话及其项目可能在实际接收后才纳入统计。
+- 保留源端标题。已有的真实标题优先于日期占位名。两端首次提供不同原名时，优先采用 Mac 原名。配对后观察到的手动改名优先。没有原名时，插件可用文件夹名和短 ID 区分导入项。若源端从未提供过标题，无法凭空还原。
+- 对导入的会话，优先匹配完整路径一致的原有项目。存在唯一的独立根项目时，优先于包含该目录的多根项目。多个项目仍有歧义时跳过。文件夹存在才可注册项目，已有关联或已观察到手动移出的会话会保留选择。不同桌面版本的侧栏可能使用独立的项目列表。若原生接口已关联而侧栏尚未显示，可先用 `view` 查找。
+- 只对同目录、存在关联证据的候选项检查重复。内容、附件、工具记录及本地回读一致后才归档副本。不同历史会保留，旧版物理修订与子任务存放在恢复区。`branches` 是底层历史数，`uniqueBranches` 是会话库折叠等价副本后的数量，包含归档项。侧栏数量还取决于当前账号和客户端的筛选。
+- 在本机运行 `duplicates` 查看副本 ID 和保留项。用 `restore-duplicate --id <副本线程ID>` 取消本机归档并避免再次自动归档。`organize-off` 关闭后续整理。已经完成的改名和关联会保留。
+- `audit --index` 适合从旧版升级时运行一次。它解密核对所有记录，仅在完整校验成功后为旧库更新加密指纹。大库需要更多时间和临时空间。
+
 ## 会话、项目和分支
 
 自动映射 `E:\work` 与 `/Volumes/DataE/work` 这类路径。主目录也会按平台转换。自定义映射可在两端分别执行以下命令，路径更具体的规则优先。
 
 ```text
 codex-dualboot-sync map --map "D:\work=/Volumes/Shared/work"
+codex-dualboot-sync map --fallback "D:\work=/Volumes/Archive/work"
+codex-dualboot-sync map --exclude "X:\\"
 ```
+
+支持 `/Volumes/E`、`/Volumes/DataE`、Windows 长路径前缀及分解形式的 Unicode 文件名。`--map` 使用「Windows 路径=Mac 路径」。`--fallback` 使用「源路径=本机备用路径」，主路径不存在且只有一个备用目录存在才采用。`--exclude` 从目录匹配中排除指定根路径，不会过滤本机 Codex 目录下的历史。
 
 无法匹配时，会话先放在本机的隔离目录，结果里会标记 `unmapped`。映射更改只影响后续接收，不搬动已有项目。外部附件、源代码文件、运行中的终端和模型凭据不随会话迁移。
 
 - 同一历史再次运行会跳过。两边历史前缀一致时，只追加缺少的已完成回合，保留本机已有内容。
 - 两边在同一历史上分别续聊时保留原会话，依次产生 `(fork) 项目讨论`、`(fork2) 项目讨论`、`(fork3) 项目讨论`。序号在本机稳定，跨端关联使用独立分支 ID。同名项目不会仅凭名字合并。
 - 新副本按本机目录、当前模型提供方和接收身份建立。原记录和原账号配置保留。同步历史不会执行旧命令。
-- 正在写入的会话会等待后续检查。遇到本地写锁请关闭仍占用该会话的客户端，再重试。无法可靠还原的中断历史只做恢复保留。删除、改名和归档状态变化不会作为删除指令传播。
+- 正在写入的会话会等待后续检查。遇到本地写锁请关闭仍占用该会话的客户端，再重试。无法可靠还原的中断历史只做恢复保留。删除和归档状态变化不会作为删除指令传播。改名同步需要开启整理功能。
 
 ## 从 GitHub 安装
 
 如果已通过上面的 npm 命令安装，跳过本节。也可以直接用 Codex 的 Git 市场功能安装。请确保桌面应用能从 PATH 找到 `node`。
 
 ```sh
-codex plugin marketplace add s17765152890-gif/codex-dualboot-sync --ref v0.1.1
+codex plugin marketplace add s17765152890-gif/codex-dualboot-sync --ref v0.2.0
 codex plugin add codex-dualboot-sync@dualboot-tools
 ```
 

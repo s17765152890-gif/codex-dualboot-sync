@@ -1,6 +1,6 @@
 {
   "name": "@baixiangguo/codex-dualboot-sync",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Encrypted, local Codex session sync between macOS and Windows, with numbered conflict branches.",
   "author": {
     "name": "xiangguo bai"

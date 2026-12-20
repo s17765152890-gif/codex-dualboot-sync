@@ -28,7 +28,7 @@ export const home = resolveHome(
   path.join(os.homedir(), '.codex'),
 )
 export const local = path.join(home, 'dualboot-sync')
-export const version = '0.1.1'
+export const version = '0.2.0'
 export const idPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export const platform = process.platform === 'win32' ? 'windows' : 'macos'
 export const hash = (x) => createHash('sha256').update(x).digest('hex')
@@ -114,16 +114,38 @@ export function acquire(root) {
   }
   throw problem('busy')
 }
-const normalize = (p) => p.replaceAll('\\', '/').replace(/\/+$/, '')
+// Normalize syntax before matching roots. Only probe explicit volume/path candidates.
+export const normalize = (p) =>
+  p
+    .normalize('NFC')
+    .replaceAll('\\', '/')
+    .replace(/^\/\/\?\/([A-Za-z]:\/)/, '$1')
+    .replace(/\/+$/, '')
+const starts = (value, base) =>
+  value.toLowerCase() === base.toLowerCase() ||
+  value.toLowerCase().startsWith(base.toLowerCase() + '/')
+export function safePath(p, win) {
+  if (typeof p !== 'string' || /[\0-\x1F]/.test(p)) return false
+  const s = normalize(p)
+  if (!s || s.includes('//') || s.split('/').some((v) => v === '..' || v === '.')) return false
+  if (!win) return s[0] === '/'
+  if (!/^[a-z]:($|\/)/i.test(s) || /[<>:"|?*]/.test(s.slice(2))) return false
+  return !s
+    .slice(2)
+    .split('/')
+    .some((n) => /[. ]$/.test(n) || /^(?:aux|prn|con|nul|com[1-9]|lpt[1-9])(?:[.]|$)/i.test(n))
+}
+const native = (v, win) => (win ? v.replaceAll('/', '\\') + (v.length === 2 ? '\\' : '') : v)
 export function translate(src, to, mappings = [], targetHome = os.homedir()) {
   const s = normalize(src)
   check(!s.includes('\0') && !s.split('/').some((v) => v === '..' || v === '.'), 'unsafe-path')
   const win = to === 'windows'
+  if (!safePath(src, !win)) return null
   const rules = mappings.map(([w, m]) =>
     win ? [normalize(m), normalize(w)] : [normalize(w), normalize(m)],
   )
   if (win) {
-    const match = s.match(/^\/Volumes\/Data([a-z])(?=\/|$)/i)
+    const match = s.match(/^\/Volumes\/(?:Data)?([a-z])(?=\/|$)/i)
     if (match) rules.push([match[0], match[1].toUpperCase() + ':'])
     const user = s.match(/^\/Users\/[^/]+(?=\/|$)/)
     if (user) rules.push([user[0], normalize(targetHome)])
@@ -134,33 +156,53 @@ export function translate(src, to, mappings = [], targetHome = os.homedir()) {
     if (user) rules.push([user[0], normalize(targetHome)])
   }
   for (const [from, dest] of rules.sort((a, b) => b[0].length - a[0].length)) {
-    if (
-      !from ||
-      !(
-        s.toLowerCase() === from.toLowerCase() ||
-        s.toLowerCase().startsWith(from.toLowerCase() + '/')
-      )
-    )
-      continue
+    if (!from || !starts(s, from)) continue
     const value = dest + s.slice(from.length)
-    if (win) {
-      if (!/^[a-z]:($|\/)/i.test(value) || /[<>:"|?*]/.test(value.slice(2))) return null
-      return value.replaceAll('/', '\\') + (value.length === 2 ? '\\' : '')
-    }
-    if (value.startsWith('/') && !value.startsWith('//')) return value
+    return safePath(value, win) ? native(value, win) : null
   }
   return null
 }
+export function existsFolder(p) {
+  try {
+    return fs.statSync(p).isDirectory()
+  } catch {
+    return false
+  }
+}
+export function configuredPath(
+  src,
+  cfg,
+  to = platform,
+  exists = existsFolder,
+  targetHome = os.homedir(),
+) {
+  if (typeof src !== 'string' || !src.length) return null
+  const win = to === 'windows'
+  const s = normalize(src),
+    sourceWin = /^[a-z]:($|\/)/i.test(s)
+  if (!safePath(src, sourceWin)) return null
+  const excluded = (cfg.excluded || []).map(normalize)
+  const allowed = (p) => !excluded.some((base) => starts(normalize(p), base))
+  if (!allowed(src)) return null
+  const target = sourceWin === win ? native(s, win) : translate(src, to, cfg.maps || [], targetHome)
+  if (target && allowed(target) && exists(target)) return target
+  // Remounted shares and relocated workspaces must have a unique, explicit alternative.
+  const found = new Set()
+  for (const [from, toPath] of cfg.fallbacks || []) {
+    const fromRoot = normalize(from),
+      destRoot = normalize(toPath)
+    if (!fromRoot || !starts(s, fromRoot)) continue
+    const candidate = destRoot + s.slice(fromRoot.length)
+    if (!safePath(candidate, win) || !allowed(candidate)) continue
+    const localName = native(candidate, win)
+    if (exists(localName)) found.add(localName)
+  }
+  return found.size === 1 ? [...found][0] : null
+}
 export function destination(head, cfg) {
-  const mapped = head.system === platform ? head.cwd : translate(head.cwd, platform, cfg.maps)
-  if (
-    mapped &&
-    path.isAbsolute(mapped) &&
-    fs.existsSync(mapped) &&
-    fs.statSync(mapped).isDirectory()
-  )
-    return { cwd: mapped, fallback: false }
-  return { cwd: path.join(local, 'unmapped', hash(head.cwd).slice(0, 16)), fallback: true }
+  const mapped = configuredPath(head.cwd, cfg)
+  if (mapped) return { cwd: mapped, fallback: false }
+  return { cwd: path.join(local, 'unmapped', hash(String(head.cwd)).slice(0, 16)), fallback: true }
 }
 export function forkTitle(title, slot) {
   const stripped = title.replace(/^(?:\(fork\d*\)\s*)+/i, '').trim() || 'Codex'

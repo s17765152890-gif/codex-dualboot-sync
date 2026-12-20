@@ -41,7 +41,7 @@ async function call(method, params) {
 const timer = setTimeout(() => child.kill(), 90000)
 try {
   await call('initialize', {
-    clientInfo: { name: 'dualboot_test', version: '0.1.1' },
+    clientInfo: { name: 'dualboot_test', version: '0.2.0' },
     capabilities: { experimentalApi: true },
   })
   child.stdin.write('{"method":"initialized"}\n')

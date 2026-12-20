@@ -5,9 +5,12 @@ import readline from 'node:readline/promises'
 import { Writable } from 'node:stream'
 import { parseArgs } from 'node:util'
 import { check, saveJSON, problem, version } from './common.mjs'
-import { setup, install, mapping } from './setup.mjs'
+import { setup, install, mapping, updateOptions, fallback, excludedRoot } from './setup.mjs'
 import { extract } from './preserve.mjs'
+import { writeView } from './view.mjs'
 import {
+  archivedCopies,
+  restoreCopy,
   findSessions,
   libraryVault,
   audit,
@@ -25,18 +28,23 @@ const help =
   `Codex DualBoot Sync  ` +
   version +
   `
-  setup --shared <absolute directory> [--join] [--map "E:\\=/Volumes/DataE"] [--manual] [--no-install] [--unified]
+  setup --shared <absolute directory> [--join] [--map "E:\\=/Volumes/DataE"] [--manual] [--no-install] [--unified] [--organize]
   install      Install the local Codex plugin without pairing
   pair-code    Display the private pairing code in your local terminal
   preview      Compare histories without transferring data
   sync         Publish and receive verified histories
   publish-local   Export locally to the private vault only
   status       Show the last report
+  view         Generate a private, local HTML index without conversation bodies
   library [--search TEXT]    List local branch IDs and recovery entries
   label --id BRANCH --label TEXT  Set a searchable alias without renaming a chat
   extract --id ID --out FILE   Write an unencrypted local recovery file (never overwrite)
-  audit        Authenticate and read back every current branch
+  audit [--index]    Authenticate every branch. --index also updates encrypted fingerprints
   map --map <windows=macOS>   Add or change a directory mapping
+  map --fallback <from=local> | --exclude ROOT     Add a missing-path rule or skip a drive
+  organize-on | organize-off   Enable or disable reversible desktop organization
+  duplicates                    Show local records of duplicate archives
+  restore-duplicate --id THREAD  Recover a copy and protect it from re-archiving
   pause | resume             Pause or resume plugin-initiated sync
   --brief      Omit per-thread transfer details from the report
   --version
@@ -45,6 +53,8 @@ Use one shared directory. By default both systems require the same ChatGPT accou
 --unified is for one person's own CC Switch profiles. Use it at both ends.
 It includes ALL readable local profile histories and archives. Only use on personal computers.
 The profile active at setup receives imports. Other profiles can contribute locally.
+--organize opts in to syncing titles, registering existing project folders and
+archiving verified redundant copies. Use preview to inspect counts first.
 The second terminal prompts for the pairing code. Never send it in chat.
 `
 async function secret() {
@@ -86,6 +96,10 @@ async function cli() {
       search: { type: 'string' },
       shared: { type: 'string' },
       map: { type: 'string', multiple: true },
+      fallback: { type: 'string', multiple: true },
+      exclude: { type: 'string', multiple: true },
+      organize: { type: 'boolean' },
+      index: { type: 'boolean' },
       manual: { type: 'boolean' },
       unified: { type: 'boolean' },
       'no-install': { type: 'boolean' },
@@ -98,11 +112,25 @@ async function cli() {
   if (v.help || !p.length) return console.log(help)
   check(p.length === 1, 'unexpected-arguments')
   const cmd = p[0]
+  const options = {
+    maps: (v.map || []).map(mapping),
+    fallbacks: (v.fallback || []).map(fallback),
+    excluded: (v.exclude || []).map(excludedRoot),
+  }
   if (cmd === 'install') return install()
+  if (cmd === 'duplicates') return archivedCopies()
+  if (cmd === 'restore-duplicate') return restoreCopy(v.id)
+  if (cmd === 'organize-on' || cmd === 'organize-off')
+    return updateOptions({ organize: cmd === 'organize-on' })
+  if (cmd === 'map') {
+    check(v.map?.length || v.fallback?.length || v.exclude?.length, 'map-required')
+    return updateOptions(options)
+  }
   if (cmd === 'status') return status()
   if (cmd === 'publish-local') return run({ publishOnly: true, progress })
-  if (cmd === 'audit') return audit()
+  if (cmd === 'audit') return audit({ index: v.index })
   if (cmd === 'library') return findSessions(v.search)
+  if (cmd === 'view') return writeView(await findSessions(''))
   if (cmd === 'label') return labelSession(v.id, v.label)
   if (cmd === 'extract') {
     check(v.id && v.out, 'id-and-output-required')
@@ -121,7 +149,8 @@ async function cli() {
     const result = await setup({
       shared: v.shared,
       key,
-      maps: (v.map || []).map(mapping),
+      ...options,
+      organize: v.organize,
       auto: !v.manual,
       unified: !!v.unified,
     })
@@ -130,6 +159,7 @@ async function cli() {
       result.next =
         'Run pair-code privately. On the other OS use setup --join ' +
         (result.unified ? '--unified ' : '') +
+        (result.organize ? '--organize ' : '') +
         '--shared <directory>.'
     if (result.automatic && !v['no-install']) result.initial = await run({ progress })
     return result
@@ -141,15 +171,9 @@ async function cli() {
     console.log('Private pairing code. Keep it out of chat, logs and shared files.\n' + c.key)
     return
   }
-  if (cmd === 'pause' || cmd === 'resume' || cmd === 'map') {
+  if (cmd === 'pause' || cmd === 'resume') {
     const c = settings()
-    if (cmd === 'map') {
-      check(v.map?.length, 'map-required')
-      for (const s of v.map) {
-        const m = mapping(s)
-        c.maps = [m, ...c.maps.filter(([w, p]) => w !== m[0] && p !== m[1])]
-      }
-    } else c.auto = cmd === 'resume'
+    c.auto = cmd === 'resume'
     saveJSON(profile, c)
     return { automatic: c.auto, mappings: c.maps }
   }

@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "codex-dualboot-sync",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Encrypted, local Codex session sync between macOS and Windows, with numbered conflict branches.",
   "author": {
     "name": "xiangguo bai"
@@ -22,7 +22,7 @@
       "interface": {
         "displayName": "Codex 双系统会话同步",
         "shortDescription": "在 macOS 和 Windows 间自动续接会话",
-        "longDescription": "用本地加密目录双向同步 Windows 和 macOS 的 Codex 会话。个人统一模式可以汇集 CC Switch 多配置的历史，分歧按 (fork)、(fork2) 依次保留。",
+        "longDescription": "用本地加密目录双向同步 Windows 和 macOS 的 Codex 会话。可汇集 CC Switch 多配置的历史，按 (fork)、(fork2) 保留分歧。可选同步标题、匹配项目、归档已核实的副本，并生成本机会话索引。",
         "developerName": "xiangguo bai",
         "category": "Developer Tools",
         "capabilities": [

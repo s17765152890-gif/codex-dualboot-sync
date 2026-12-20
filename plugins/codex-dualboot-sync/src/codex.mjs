@@ -9,6 +9,15 @@ export const pluginName = 'codex-dualboot-sync@dualboot-tools'
 export function findCodex() {
   const win = process.platform === 'win32'
   const candidates = [process.env.CODEX_BIN, process.env.CODEX_CLI_PATH]
+  for (const file of candidates) {
+    if (
+      file &&
+      path.isAbsolute(file) &&
+      /^codex(\.exe)?$/i.test(path.basename(file)) &&
+      fs.statSync(file, { throwIfNoEntry: false })?.isFile()
+    )
+      return file
+  }
   if (win) {
     const powershell = path.join(
       process.env.SystemRoot || 'C:\\Windows',
@@ -159,8 +168,27 @@ export class RPC {
       (await this.call('config/read', { includeLayers: false })).config.model_provider || 'openai'
     )
   }
-  async list(archived = false) {
-    const params = { archived, limit: 100, currentAccountOnly: true, modelProviders: [] }
+  async projects() {
+    const result = [],
+      params = { limit: 100 }
+    do {
+      const page = await this.call('project/list', params)
+      result.push(...page.data)
+      check(!params.cursor || page.nextCursor !== params.cursor, 'stuck-pagination')
+      params.cursor = page.nextCursor
+    } while (params.cursor)
+    return result
+  }
+  async indexed(archived = false, only = true, options = {}) {
+    try {
+      return await this.list(archived, only, { ...options, limit: 500, useStateDbOnly: true })
+    } catch (e) {
+      if (e.reason !== 'rpc-thread-list') throw e
+      return this.list(archived, only, options)
+    }
+  }
+  async list(archived = false, currentAccountOnly = true, options = {}) {
+    const params = { archived, limit: 100, currentAccountOnly, modelProviders: [], ...options }
     const seen = new Set(),
       rows = []
     do {
@@ -175,6 +203,15 @@ export class RPC {
             path: t.path,
             active: t.status?.type === 'active',
             forked: t.forkedFromId,
+            projectId: t.projectId,
+            source: t.source,
+            section: t.section,
+            archived,
+            createdAt: t.createdAt,
+            preview:
+              !t.name || /^(?:\(fork\d*\)\s*)?Codex \d{4}-\d\d-\d\d$/i.test(t.name)
+                ? t.preview?.slice(0, 240)
+                : undefined,
           })
         }
       check(!params.cursor || params.cursor !== page.nextCursor, 'stuck-pagination')

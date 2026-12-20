@@ -117,7 +117,12 @@ test('one logical session across compressed generations', async (t) => {
   zip(base)
   zip(next)
   const r = report()
-  const { rows } = await inventory(root, [{ id, path: next }], owner, true, r, () => {})
+  const { rows, revisions } = await inventory(root, [{ id, path: next }], owner, true, r, () => {})
+  assert.deepEqual(
+    revisions.map((r) => r.fileId),
+    [id],
+  )
+  assert.equal(rows.get(id).multipleGenerations, true)
   assert.equal(r.generations, 1)
   assert.equal(rows.size, 1)
   const item = rows.get(id)

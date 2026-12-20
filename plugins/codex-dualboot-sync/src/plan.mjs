@@ -1,7 +1,7 @@
 import { prefix, same } from './history.mjs'
 import { check, idPattern, forkTitle, uuid7 } from './common.mjs'
 
-// A branch has a shared ID and a device-local thread ID. Never rename a user's native thread.
+// A branch has a shared ID and a device-local thread ID.
 export function freeSlot(bindings, root) {
   const taken = new Set(
     Object.values(bindings)
@@ -36,7 +36,7 @@ export function reconcile(data, state, row, put) {
       f.heads.some((h) => h.branch === row.id || h.source === row.id),
     )
     if (linked) root = linked[0]
-    else if (/^\(fork\d*\)\s+/i.test(row.name)) {
+    else if (/^\(fork\d*\)\s+/i.test(row.name) || /^[a-f0-9]{64}$/.test(row.turns[0] || '')) {
       const found = Object.entries(data.families).filter(([, f]) =>
         f.heads.some((h) => h.turns[0] === row.turns[0]),
       )
@@ -75,6 +75,19 @@ export function reconcile(data, state, row, put) {
         preferred: true,
       }
     }
+    if (op === 'same' && !bindings[row.id]) {
+      const first = Object.values(bindings).find((b) => b.root === root && b.branch === head.branch)
+      bindings[row.id] = {
+        root,
+        branch: head.branch,
+        slot: first?.slot ?? 0,
+        turns: row.turns,
+        stamp: row.stamp,
+        alias: true,
+        legacy: !!row.legacy,
+        readOnly: !!(row.foreign || row.needsCopy),
+      }
+    }
     if (op === 'same' || op === 'pull') return 'duplicate'
     op = 'branch'
   }
@@ -101,6 +114,9 @@ export function reconcile(data, state, row, put) {
     reserveMain: !!old?.reserveMain,
     legacy: !!row.legacy,
     preferred: !!old?.preferred,
+    managed: !!old?.managed,
+    alias: !!old?.alias && old.branch === head.branch,
+    ...(old?.title ? { title: old.title } : {}),
     readOnly: !!(row.foreign || row.needsCopy || old?.readOnly),
   }
   return op === 'branch' ? (family.heads.length === 1 ? 'new' : 'fork') : op
@@ -110,6 +126,7 @@ export function pulls(data, state, available, occupied, protectedIds = new Set()
   for (const [root, f] of Object.entries(data.families)) {
     check(idPattern.test(root), 'invalid-root')
     for (const head of f.heads) {
+      if (head.alias) continue
       check(idPattern.test(head.branch) && idPattern.test(head.source), 'bad-branch')
       const matching = Object.entries(state.bindings).filter(
         ([, b]) => !b.readOnly && b.root === root && b.branch === head.branch,
@@ -142,8 +159,17 @@ export function pulls(data, state, available, occupied, protectedIds = new Set()
       let slot = reserveMain ? 1 : 0
       while (slots.some((b) => b.slot === slot)) slot++
       const id = occupied.has(head.branch) ? uuid7() : head.branch
-      const title = forkTitle(f.title, slot)
-      const b = { root, branch: head.branch, slot, turns: [], pending: true, title, reserveMain }
+      const title = forkTitle(data.display?.[head.branch]?.name || f.title, slot)
+      const b = {
+        root,
+        branch: head.branch,
+        slot,
+        turns: [],
+        pending: true,
+        managed: true,
+        title,
+        reserveMain,
+      }
       state.bindings[id] = b
       occupied.add(id)
       jobs.push({ op: 'create', id, b, head, title })

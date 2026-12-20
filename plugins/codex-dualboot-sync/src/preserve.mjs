@@ -3,6 +3,7 @@ import path from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
 import { check, fileOK, home, inside, forkTitle } from './common.mjs'
 import { statKey, unpack } from './history.mjs'
+import { portableFolder } from './equivalents.mjs'
 
 // Standalone conversations are normalized for Codex. Incomplete historical sessions and
 // dependent workers also get a byte-exact, recovery-only record, never an auto-resume.
@@ -14,7 +15,8 @@ export function preserve(ctx, entry, reason) {
   const stamp = statKey(entry.src)
   const cache = (state.preserved ??= {})
   const all = (vault.data.preserved ??= {})
-  const prev = cache[entry.id]
+  const keyId = reason === 'history-revision' ? 'revision:' + entry.fileId : entry.id
+  const prev = cache[keyId]
   if (prev?.stamp === stamp && all[prev.key]) {
     report.preserved++
     return true
@@ -38,10 +40,18 @@ export function preserve(ctx, entry, reason) {
   check(stamp === statKey(entry.src), 'source-changed')
   const key = digest.digest('hex')
   if (!all[key]) {
-    all[key] = { id: entry.id, name: path.basename(entry.src), size: stat.size, reason, blocks }
+    all[key] = {
+      id: entry.id,
+      fileId: entry.fileId,
+      parent: entry.base?.thread_id,
+      name: path.basename(entry.src),
+      size: stat.size,
+      reason,
+      blocks,
+    }
     report.stored++
   }
-  cache[entry.id] = { key, stamp }
+  cache[keyId] = { key, stamp }
   report.preserved++
   return true
 }
@@ -65,11 +75,14 @@ export function verifyPreserved(vault, key, target) {
   return total
 }
 export function libraryMatch(r, query = '') {
-  const needle = query.trim().toLowerCase()
+  const needle = query.trim().normalize('NFC').toLowerCase()
+  const pathNeedle = portableFolder(needle.replace(/^\/volumes\//, '/Volumes/'))
   return (
     !needle ||
-    [r.id, r.title, r.cwd, r.label, r.source, r.filename, r.link].some(
-      (v) => typeof v === 'string' && v.toLowerCase().includes(needle),
+    (pathNeedle &&
+      [r.cwd, r.sourcePath].some((p) => p && portableFolder(p).includes(pathNeedle))) ||
+    [r.id, r.title, r.cwd, r.label, r.project, r.source, r.filename, r.link, r.sourcePath].some(
+      (v) => typeof v === 'string' && v.normalize('NFC').toLowerCase().includes(needle),
     )
   )
 }
@@ -96,19 +109,31 @@ export function setLabel(vault, id, label) {
 export function listLibrary(vault, query = '') {
   const out = []
   for (const f of Object.values(vault.data.families)) {
-    f.heads.forEach((h, i) => {
-      out.push({
-        id: h.branch,
-        label: vault.data.labels?.[h.branch],
-        title: forkTitle(f.title, i),
-        cwd: h.cwd,
-        turns: h.turns.length,
-        archived: h.archived,
+    f.heads
+      .filter((h) => !h.alias)
+      .forEach((h, i) => {
+        out.push({
+          id: h.branch,
+          label: vault.data.labels?.[h.branch],
+          title: forkTitle(vault.data.display?.[h.branch]?.name || f.title, i),
+          project: vault.data.display?.[h.branch]?.project?.name,
+          cwd: h.cwd,
+          created: h.created,
+          sourcePath: h.cwd,
+          turns: h.turns.length,
+          archived: h.archived,
+        })
       })
-    })
   }
   for (const [key, p] of Object.entries(vault.data.preserved || {}))
-    out.push({ id: key, source: p.id, recovery: p.reason, filename: p.name })
+    out.push({
+      id: key,
+      source: p.id,
+      fileId: p.fileId,
+      parent: p.parent,
+      recovery: p.reason,
+      filename: p.name,
+    })
   return out.filter((r) => libraryMatch(r, query))
 }
 export function extract(vault, id, output) {

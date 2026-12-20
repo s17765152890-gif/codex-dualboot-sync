@@ -2,7 +2,18 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
-import { dir, local, check, inside, home, saveJSON, readJSON, acquire } from './common.mjs'
+import {
+  dir,
+  local,
+  check,
+  inside,
+  home,
+  saveJSON,
+  readJSON,
+  acquire,
+  safePath,
+  normalize,
+} from './common.mjs'
 import { Vault, keygen, indexName } from './vault.mjs'
 import { findCodex, pluginName, withCodex } from './codex.mjs'
 import { scopeOf } from './library.mjs'
@@ -85,6 +96,8 @@ export function mapping(value) {
     cut > 0 &&
       /^[a-z]:[\\/]/i.test(win) &&
       mac.startsWith('/') &&
+      safePath(mac, false) &&
+      safePath(win, true) &&
       !mac.startsWith('//') &&
       !/[\\/]\.\.([\\/]|$)/.test(value),
     'bad-path-map',
@@ -92,7 +105,61 @@ export function mapping(value) {
   )
   return [win, mac]
 }
-export async function setup({ shared, key, maps = [], auto = true, unified = false }) {
+export function excludedRoot(value) {
+  check(
+    typeof value === 'string' &&
+      (/^[a-z]:[\\/]/i.test(value) || value.startsWith('/')) &&
+      safePath(value, /^[a-z]:/i.test(value)),
+    'invalid-root-path',
+  )
+  return value
+}
+export function fallback(value) {
+  const cut = value.indexOf('=')
+  check(cut > 0, 'invalid-fallback', 'Use --fallback "source=local-alternative"')
+  return [excludedRoot(value.slice(0, cut)), excludedRoot(value.slice(cut + 1))]
+}
+function amend(cfg, { maps = [], fallbacks = [], excluded = [], organize }) {
+  for (const m of [...maps].reverse()) {
+    cfg.maps = [
+      m,
+      ...(cfg.maps || []).filter(
+        ([w, p]) =>
+          normalize(w).toLowerCase() !== normalize(m[0]).toLowerCase() &&
+          normalize(p) !== normalize(m[1]),
+      ),
+    ]
+  }
+  cfg.fallbacks = [
+    ...new Map(
+      [...(cfg.fallbacks || []), ...fallbacks].map((pair) => [JSON.stringify(pair), pair]),
+    ).values(),
+  ]
+  cfg.excluded = [...new Set([...(cfg.excluded || []), ...excluded])]
+  if (organize !== undefined) cfg.organize = !!organize
+  return cfg
+}
+export function updateOptions(changes) {
+  const c = amend(settings(), changes)
+  saveJSON(profile, c)
+  return {
+    automatic: c.auto,
+    organize: !!c.organize,
+    mappings: c.maps,
+    fallbacks: c.fallbacks,
+    excluded: c.excluded,
+  }
+}
+export async function setup({
+  shared,
+  key,
+  maps = [],
+  auto = true,
+  unified = false,
+  organize,
+  fallbacks = [],
+  excluded = [],
+}) {
   check(
     shared && path.isAbsolute(shared),
     'shared-required',
@@ -118,7 +185,15 @@ export async function setup({ shared, key, maps = [], auto = true, unified = fal
       'Existing configuration belongs to a different path or account. It has been preserved.',
     )
     new Vault(root, cfg.key, scopeOf(cfg, owner)).load()
-    return { paired: true, existing: true, automatic: cfg.auto, unified: !!cfg.unified }
+    if (maps.length || fallbacks.length || excluded.length || organize !== undefined)
+      saveJSON(profile, amend(cfg, { maps, fallbacks, excluded, organize }))
+    return {
+      paired: true,
+      existing: true,
+      automatic: cfg.auto,
+      unified: !!cfg.unified,
+      organize: !!cfg.organize,
+    }
   }
   const joining = fs.existsSync(path.join(root, indexName))
   check(
@@ -135,7 +210,10 @@ export async function setup({ shared, key, maps = [], auto = true, unified = fal
   const release = acquire(root)
   try {
     check(!fs.existsSync(profile), 'already-configured')
-    const cfg = { schema: 1, owner, key: key || keygen(), shared: root, maps, auto, unified }
+    const cfg = amend(
+      { schema: 1, owner, key: key || keygen(), shared: root, maps: [], auto, unified },
+      { maps, fallbacks, excluded, organize: !!organize },
+    )
     const v = new Vault(root, cfg.key, scopeOf(cfg, owner))
     if (joining) v.load()
     else {
@@ -147,7 +225,14 @@ export async function setup({ shared, key, maps = [], auto = true, unified = fal
       v.create()
     }
     saveJSON(profile, cfg)
-    return { paired: true, existing: false, createdVault: !joining, automatic: auto, unified }
+    return {
+      paired: true,
+      existing: false,
+      createdVault: !joining,
+      automatic: auto,
+      unified,
+      organize: !!organize,
+    }
   } finally {
     release()
   }

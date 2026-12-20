@@ -103,7 +103,12 @@ export async function inventory(root, list, owner, unified, report, skip, receiv
       )
       const forked = m.history_base?.thread_id || m.forked_from_id
       check(!forked || idPattern.test(forked), 'bad-parent')
-      const name = (t?.name || names.get(id) || 'Codex ' + String(m.timestamp).slice(0, 10)).trim()
+      const meaningful = t?.name && !/^(?:\(fork\d*\)\s*)?Codex [0-9]{4}-\d\d-\d\d$/i.test(t.name)
+      const name = (
+        meaningful
+          ? t.name
+          : names.get(id) || t?.name || 'Codex ' + String(m.timestamp).slice(0, 10)
+      ).trim()
       const row = {
         ...entry,
         name,
@@ -142,7 +147,25 @@ export async function inventory(root, list, owner, unified, report, skip, receiv
     if (row.foreign) report.otherProfiles++
     else if (row.legacy) report.legacy++
   }
-  return { rows, protectedIds, occupied, workers }
+  const revisions = unified ? recoveryGenerations(rows) : []
+  return { rows, protectedIds, occupied, workers, revisions }
+}
+
+// Keep old physical generations in recovery storage, never as a pile of live chats.
+// A revision may depend on an earlier prefix, including a file which is still current.
+export function recoveryGenerations(rows) {
+  const keep = new Map()
+  for (const r of rows.sources.values()) {
+    const main = rows.get(r.id)
+    if (!main || main.fileId === r.fileId) continue
+    main.multipleGenerations = true
+    let current = r
+    while (current && !keep.has(current.fileId)) {
+      keep.set(current.fileId, current)
+      current = current.base ? rows.sources.get(current.base.thread_id) : null
+    }
+  }
+  return [...keep.values()]
 }
 export async function withFiles(ctx, row, fn) {
   const expanded = [],

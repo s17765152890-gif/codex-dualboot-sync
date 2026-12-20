@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import readline from 'node:readline'
-import { home, local, version, problem, saveJSON, readJSON } from './common.mjs'
+import { home, local, version, problem, saveJSON, readJSON, inside } from './common.mjs'
 import { indexName } from './vault.mjs'
 import { findSessions, run, settings, status, safeReason, profile, brief } from './sync.mjs'
 
@@ -46,6 +46,7 @@ let busy = false,
   dirty = false,
   closed = false,
   timer,
+  due = 0,
   retries = 0,
   started = false
 const watchers = []
@@ -58,8 +59,11 @@ function note(code) {
 }
 function schedule(delay = 1800) {
   if (nested || closed) return
+  if (due > Date.now() && Date.now() + delay >= due) return
   clearTimeout(timer)
+  due = Date.now() + delay
   timer = setTimeout(async () => {
+    due = 0
     if (busy) {
       dirty = true
       return
@@ -102,7 +106,37 @@ function watch(folder, recursive, fn) {
     note('watch-failed')
   }
 }
+// Large live rollouts receive frequent partial writes. Only inspect the tail of a regular,
+// locally contained file and coalesce unfinished writes without delaying completed turns.
+function updateDelay(folder, name) {
+  if (!name.endsWith('.jsonl')) return 2000
+  try {
+    const p = path.resolve(folder, name)
+    if (
+      !inside(folder, p) ||
+      !fs.lstatSync(p).isFile() ||
+      !inside(fs.realpathSync.native(folder), fs.realpathSync.native(p))
+    )
+      return 3000
+    const fd = fs.openSync(p, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0))
+    try {
+      const size = fs.fstatSync(fd).size
+      const buf = Buffer.alloc(Math.min(size, 65536))
+      const n = fs.readSync(fd, buf, 0, buf.length, size - buf.length)
+      const tail = buf.subarray(0, n).toString()
+      const start = tail.lastIndexOf('"task_started"')
+      const end = Math.max(tail.lastIndexOf('"task_complete"'), tail.lastIndexOf('"turn_aborted"'))
+      return end > start ? 1800 : 30000
+    } finally {
+      fs.closeSync(fd)
+    }
+  } catch {
+    return 3000
+  }
+}
 function connect() {
+  clearTimeout(timer)
+  due = 0
   for (const w of watchers.splice(0)) w.close()
   if (closed || nested) return
   const configDir = fs.existsSync(local) ? local : home
@@ -122,8 +156,12 @@ function connect() {
     watch(path.join(home, folder), true, (name) => {
       if (!name || name.endsWith('.jsonl') || name.endsWith('.jsonl.zst')) {
         retries = 0
-        schedule()
+        schedule(updateDelay(path.join(home, folder), name))
       }
+    })
+  if (cfg.organize)
+    watch(home, false, (name) => {
+      if (name === 'session_index.jsonl') schedule(2500)
     })
   watch(cfg.shared, false, (name) => {
     if (name === indexName) schedule()
