@@ -1,11 +1,34 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { randomUUID, randomBytes, createHash } from 'node:crypto'
 
-export const home = path.resolve(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'))
+// A direct Git marketplace installation can run under a filtered environment.
+// Resolve the cache's own profile instead of silently falling back to another Codex home.
+export function resolveHome(explicit, pluginRoot, defaultHome) {
+  if (explicit) return path.resolve(explicit)
+  const base = path.resolve(pluginRoot, '../../../../..')
+  const relative = path.relative(base, pluginRoot).split(path.sep)
+  if (
+    relative.length === 5 &&
+    relative[0] === 'plugins' &&
+    relative[1] === 'cache' &&
+    relative[2] === 'dualboot-tools' &&
+    relative[3] === 'codex-dualboot-sync' &&
+    relative[4]
+  ) {
+    return base
+  }
+  return defaultHome
+}
+export const home = resolveHome(
+  process.env.CODEX_HOME,
+  fileURLToPath(new URL('../', import.meta.url)),
+  path.join(os.homedir(), '.codex'),
+)
 export const local = path.join(home, 'dualboot-sync')
-export const version = '0.1.0'
+export const version = '0.1.1'
 export const idPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export const platform = process.platform === 'win32' ? 'windows' : 'macos'
 export const hash = (x) => createHash('sha256').update(x).digest('hex')

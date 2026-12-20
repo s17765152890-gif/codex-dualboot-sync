@@ -2,7 +2,7 @@
 
 A local community plugin for continuing Codex conversations between Windows and macOS. It includes a Node.js CLI, a stdio MCP server and a Codex skill. No cloud storage account or third-party runtime dependencies are required.
 
-**Public beta 0.1.0.** This tool uses experimental Codex storage formats. Back up both Codex homes first. The Windows app-server has been tested with separate local profiles. The macOS path rules have automated coverage. A native macOS run is still needed.
+**Public beta 0.1.1.** This tool uses experimental Codex storage formats. Back up both Codex homes first. The Windows app-server has been tested with separate local profiles. The macOS path rules have automated coverage. A native macOS run is still needed.
 
 ## Pair two installations
 
@@ -13,14 +13,14 @@ The default mode requires the same account and workspace on both ends. **For a s
 On the first system select an empty, dedicated directory.
 
 ```powershell
-npx --yes @baixiangguo/codex-dualboot-sync@0.1.0 setup --shared 'E:\CodexDualBootVault'
-npx --yes @baixiangguo/codex-dualboot-sync@0.1.0 pair-code
+npx --yes @baixiangguo/codex-dualboot-sync@0.1.1 setup --shared 'E:\CodexDualBootVault'
+npx --yes @baixiangguo/codex-dualboot-sync@0.1.1 pair-code
 ```
 
 Keep the pairing key private. Store it separately from the shared disk. Never put it in chat or command-line arguments. On the second system select the same directory using its local path.
 
 ```bash
-npx --yes @baixiangguo/codex-dualboot-sync@0.1.0 setup --join --shared '/Volumes/DataE/CodexDualBootVault'
+npx --yes @baixiangguo/codex-dualboot-sync@0.1.1 setup --join --shared '/Volumes/DataE/CodexDualBootVault'
 ```
 
 Enter the key at the hidden local prompt. Wait for the initial sync to finish and restart Codex. For manual operation use `--manual` on first setup. When the plugin is loaded in Codex, the server checks on startup and on changes to the session folders and vault index. Closing Codex stops that watcher. Before rebooting, wait for active turns to finish and run `sync` if necessary. A disk that was disconnected may need a manual sync after remounting.

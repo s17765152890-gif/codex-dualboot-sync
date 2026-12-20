@@ -3,7 +3,7 @@ import path from 'node:path'
 import os from 'node:os'
 import readline from 'node:readline'
 import { spawn, spawnSync } from 'node:child_process'
-import { check, problem, ownerOf, home } from './common.mjs'
+import { check, problem, ownerOf, home, version } from './common.mjs'
 
 export const pluginName = 'codex-dualboot-sync@dualboot-tools'
 export function findCodex() {
@@ -134,7 +134,7 @@ export class RPC {
   }
   async start() {
     await this.call('initialize', {
-      clientInfo: { name: 'codex_dualboot_sync', title: 'DualBoot Sync', version: '0.1.0' },
+      clientInfo: { name: 'codex_dualboot_sync', title: 'DualBoot Sync', version },
       capabilities: { experimentalApi: true },
     })
     this.send({ method: 'initialized' })

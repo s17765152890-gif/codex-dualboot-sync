@@ -8,7 +8,7 @@
 
 这是社区开发的本地 Codex 插件。它包含可在对话里调用的 MCP 工具、一项工作流技能和一个命令行程序。运行时只用 Node.js 内置模块。
 
-> **0.1.0 公开测试版**。插件使用 Codex 的实验性本地会话接口和磁盘格式。已用 Windows 版 Codex 在隔离环境中做双向读写测试。macOS 的路径转换已经测试，仍需真机验证。首次使用前建议备份两端的 Codex 数据。两端应使用相近版本。
+> **0.1.1 公开测试版**。插件使用 Codex 的实验性本地会话接口和磁盘格式。已用 Windows 版 Codex 在隔离环境中做双向读写测试。macOS 的路径转换已经测试，仍需真机验证。首次使用前建议备份两端的 Codex 数据。两端应使用相近版本。
 
 ## 准备
 
@@ -32,8 +32,8 @@
 **第一端，例如 Windows PowerShell**
 
 ```powershell
-npx --yes @baixiangguo/codex-dualboot-sync@0.1.0 setup --unified --shared 'E:\CodexDualBootVault'
-npx --yes @baixiangguo/codex-dualboot-sync@0.1.0 pair-code
+npx --yes @baixiangguo/codex-dualboot-sync@0.1.1 setup --unified --shared 'E:\CodexDualBootVault'
+npx --yes @baixiangguo/codex-dualboot-sync@0.1.1 pair-code
 ```
 
 第二条命令只在本机交互终端显示配对码。请私下保存，切换系统后需要输入一次。配对码是长期解密密钥，不能发到聊天、工单或共享目录。
@@ -41,7 +41,7 @@ npx --yes @baixiangguo/codex-dualboot-sync@0.1.0 pair-code
 **第二端，例如 macOS 终端**
 
 ```bash
-npx --yes @baixiangguo/codex-dualboot-sync@0.1.0 setup --unified --join --shared '/Volumes/DataE/CodexDualBootVault'
+npx --yes @baixiangguo/codex-dualboot-sync@0.1.1 setup --unified --join --shared '/Volumes/DataE/CodexDualBootVault'
 ```
 
 在终端提示时粘贴配对码并回车，输入不会显示。首次同步大库可能需要较长时间，等命令完成后重启 Codex。配对完成后，两端都可以发送和接收会话。
@@ -61,7 +61,7 @@ npx --yes @baixiangguo/codex-dualboot-sync@0.1.0 setup --unified --join --shared
 
 ## 常用命令
 
-也可执行 `npm install -g @baixiangguo/codex-dualboot-sync` 后直接使用下面的命令。若未全局安装，将命令开头的 `codex-dualboot-sync` 换成 `npx --yes @baixiangguo/codex-dualboot-sync@0.1.0`。
+也可执行 `npm install -g @baixiangguo/codex-dualboot-sync` 后直接使用下面的命令。若未全局安装，将命令开头的 `codex-dualboot-sync` 换成 `npx --yes @baixiangguo/codex-dualboot-sync@0.1.1`。
 
 ```text
 codex-dualboot-sync status --brief
@@ -100,7 +100,7 @@ codex-dualboot-sync map --map "D:\work=/Volumes/Shared/work"
 如果已通过上面的 npm 命令安装，跳过本节。也可以直接用 Codex 的 Git 市场功能安装。请确保桌面应用能从 PATH 找到 `node`。
 
 ```sh
-codex plugin marketplace add s17765152890-gif/codex-dualboot-sync --ref v0.1.0
+codex plugin marketplace add s17765152890-gif/codex-dualboot-sync --ref v0.1.1
 codex plugin add codex-dualboot-sync@dualboot-tools
 ```
 

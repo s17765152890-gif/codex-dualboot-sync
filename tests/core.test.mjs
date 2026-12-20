@@ -1,3 +1,4 @@
+import { resolveHome } from '../plugins/codex-dualboot-sync/src/common.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import path from 'node:path'
@@ -38,6 +39,25 @@ test('local installations keep plugin-compatible commands and pin the macOS runt
   assert.equal(mac.env.DUALBOOT_NODE, process.execPath)
   assert.equal(mac.env.CODEX_HOME, win.env.CODEX_HOME)
   assert.equal(mac.args[0], '${PLUGIN_ROOT}/src/launch-macos.sh')
+})
+test('isolated Git plugin homes survive a filtered host environment', (t) => {
+  const root = sandbox(t),
+    defaultRoot = path.join(root, 'main'),
+    profile = path.join(root, 'other')
+  const cached = path.join(
+    profile,
+    'plugins',
+    'cache',
+    'dualboot-tools',
+    'codex-dualboot-sync',
+    '1.2.3',
+  )
+  assert.equal(resolveHome(undefined, cached, defaultRoot), profile)
+  assert.equal(resolveHome(defaultRoot, cached, defaultRoot), defaultRoot)
+  assert.equal(
+    resolveHome(undefined, path.join(profile, 'plugins', 'codex-dualboot-sync'), defaultRoot),
+    defaultRoot,
+  )
 })
 function sandbox(t) {
   const root = temp()
