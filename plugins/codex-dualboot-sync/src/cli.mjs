@@ -35,6 +35,7 @@ const help =
   sync         Publish and receive verified histories
   publish-local   Export locally to the private vault only
   status       Show the last report
+  panel        Open a local dashboard in the default browser (no Codex UI required)
   view         Generate a private, local HTML index without conversation bodies
   library [--search TEXT]    List local branch IDs and recovery entries
   label --id BRANCH --label TEXT  Set a searchable alias without renaming a chat
@@ -127,6 +128,7 @@ async function cli() {
     return updateOptions(options)
   }
   if (cmd === 'status') return status()
+  if (cmd === 'panel') return (await import('./standalone.mjs')).openPanel()
   if (cmd === 'publish-local') return run({ publishOnly: true, progress })
   if (cmd === 'audit') return audit({ index: v.index })
   if (cmd === 'library') return findSessions(v.search)

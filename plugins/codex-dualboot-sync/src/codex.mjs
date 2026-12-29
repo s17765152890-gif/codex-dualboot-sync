@@ -40,8 +40,13 @@ export function findCodex() {
       candidates.push(path.join(r.stdout.trim(), 'app', 'resources', 'codex.exe'))
   } else {
     for (const base of ['/Applications', path.join(os.homedir(), 'Applications')]) {
-      for (const app of ['Codex', 'ChatGPT'])
-        candidates.push(path.join(base, app + '.app', 'Contents/Resources/codex'))
+      for (const app of ['Codex', 'ChatGPT']) {
+        const resources = path.join(base, app + '.app', 'Contents/Resources')
+        candidates.push(
+          path.join(resources, 'codex-cli/CodexCLI.app/Contents/MacOS/codex'),
+          path.join(resources, 'codex'),
+        )
+      }
     }
   }
   for (const base of (process.env.PATH || '').split(path.delimiter)) {

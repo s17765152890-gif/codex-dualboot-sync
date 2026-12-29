@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
-import { check, ownerOf, idPattern, fileOK, inside, hash } from './common.mjs'
+import { check, ownerOf, idPattern, fileOK, inside, hash, dir } from './common.mjs'
 
 const chunk = 4 * 1024 * 1024
 export function statKey(file) {
@@ -112,12 +112,81 @@ function* rawMaterial(file, owner, tid, parents, seen = new Set(), end, row = pa
     first = false
   }
 }
+// Windows also treats "/folder/file" as absolute on the current drive.
+// Distinguish POSIX roots from UNC paths without touching the sender's disk.
+export function foreignImagePath(value, platform = process.platform) {
+  if (typeof value !== 'string' || value.includes('\0')) return false
+  const posix = path.posix.isAbsolute(value) && !value.startsWith('//')
+  return platform === 'win32' ? posix : !posix && path.win32.isAbsolute(value)
+}
+
+// Local paths must be native for Codex, while turn hashes and outgoing
+// records must retain the sender's original path (including old vaults).
+function restoreImage(row) {
+  const source = row.dualbootImageSource
+  if (source === undefined) return false
+  const item = row.payload?.item
+  check(
+    typeof source === 'string' &&
+      row.type === 'event_msg' &&
+      row.payload?.type === 'item_completed' &&
+      item?.kind === 'image_gen.generation' &&
+      item.status === 'completed' &&
+      typeof item.result === 'string' &&
+      typeof item.savedPath === 'string' &&
+      path.win32.basename(item.savedPath) === hash(item.result) + '.png',
+    'invalid-image-mapping',
+  )
+  item.savedPath = source
+  delete row.dualbootImageSource
+  return true
+}
+
+function nativeImage(line, root) {
+  const row = JSON.parse(line)
+  const restored = restoreImage(row)
+  const item = row.payload?.item
+  if (
+    row.type !== 'event_msg' ||
+    row.payload?.type !== 'item_completed' ||
+    item?.kind !== 'image_gen.generation' ||
+    item.status !== 'completed' ||
+    !foreignImagePath(item.savedPath) ||
+    typeof item.result !== 'string'
+  )
+    return restored ? Buffer.from(JSON.stringify(row) + '\n') : line
+
+  const png = Buffer.from(item.result, 'base64')
+  check(
+    png.subarray(0, 8).toString('hex') === '89504e470d0a1a0a' &&
+      png.subarray(-8).toString('hex') === '49454e44ae426082',
+    'invalid-embedded-png',
+  )
+  // Never resolve, open or write a path supplied by an incoming session.
+  const folder = dir(path.join(fs.realpathSync.native(root), 'portable-images'))
+  const dest = path.join(folder, hash(item.result) + '.png')
+  try {
+    fs.writeFileSync(dest, png, { flag: 'wx', mode: 0o600 })
+  } catch (err) {
+    if (err.code !== 'EEXIST') throw err
+    check(fileOK(dest).size === png.length && fs.readFileSync(dest).equals(png), 'image-conflict')
+  }
+  row.dualbootImageSource = item.savedPath
+  item.savedPath = dest
+  return Buffer.from(JSON.stringify(row) + '\n')
+}
+
 export function* material(...args) {
   let pos = 0,
     flatten = false
   for (const line of rawMaterial(...args)) {
     if (!pos) flatten = JSON.parse(line).ordinal > 0
-    yield flatten ? renumber(line, pos) : line
+    let next = flatten ? renumber(line, pos) : line
+    if (next.includes('"dualbootImageSource"')) {
+      const row = JSON.parse(next)
+      if (restoreImage(row)) next = Buffer.from(JSON.stringify(row) + '\n')
+    }
+    yield next
     pos++
   }
 }
@@ -195,6 +264,7 @@ export function analyze(records) {
       continue
     }
     check(row.type !== 'session_meta', 'repeat-header')
+    restoreImage(row)
     fingerprintEvent(fingerprint, row)
     if (row.type === 'event_msg' && e.type === 'task_started') {
       // Codex classifies an unclosed turn followed by another task as interrupted.
@@ -323,7 +393,17 @@ export function unpack(vault, head, file) {
   check(same(a.turns, head.turns) && a.size === head.size, 'vault-history-mismatch')
   return a
 }
-export function adapt(source, target, id, cwd, provider, skip = 0, ordinal = 0, identity = null) {
+export function adapt(
+  source,
+  target,
+  id,
+  cwd,
+  provider,
+  skip = 0,
+  ordinal = 0,
+  identity = null,
+  imageRoot = null,
+) {
   let i = 0,
     pos = 0
   const fd = fs.openSync(target, 'wx', 0o600)
@@ -361,6 +441,7 @@ export function adapt(source, target, id, cwd, provider, skip = 0, ordinal = 0, 
       }
       if (start < skip) continue
       let next = remap(skip && ordinal ? renumber(b, ordinal++) : b, i, id)
+      if (imageRoot && next.includes('"savedPath"')) next = nativeImage(next, imageRoot)
       if (b.includes('"thread_settings_applied"')) {
         const applied = JSON.parse(next)
         const settings = applied.payload.thread_settings

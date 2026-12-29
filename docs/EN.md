@@ -1,33 +1,56 @@
 # Codex DualBoot Sync
 
-A local community plugin for continuing Codex conversations between Windows and macOS. It includes a Node.js CLI, a stdio MCP server and a Codex skill. No cloud storage account or third-party runtime dependencies are required.
+Continue a Codex conversation across Windows and macOS using a private, encrypted directory. This community plugin includes a CLI, five MCP tools and a Codex skill. It uses only built-in Node.js modules.
 
-**Public beta 0.2.0.** This tool uses experimental Codex storage formats. Back up both Codex homes first. The Windows app-server has been tested with separate local profiles. The macOS path rules have automated coverage. A native macOS run is still needed.
+## Install the 0.3.0 source preview
+
+This branch includes the sidebar dashboard and portable generated images. The 0.2.0 package predates both changes. Back up both Codex homes before trying a new build. The plugin uses experimental Codex storage formats.
+
+Run these commands on each system with Git, Node.js 22.16 or newer and a recent Codex installation that supports plugins and paginated history.
+
+```sh
+git clone --depth 1 --branch mac-20261229-sidebar-images https://github.com/s17765152890-gif/codex-dualboot-sync.git
+cd codex-dualboot-sync/plugins/codex-dualboot-sync
+node src/cli.mjs --version
+node src/cli.mjs install
+```
+
+Keep that directory for subsequent commands. Installation preserves pairing and the automatic sync preference. On a paired installation, skip setup. Run `node src/cli.mjs pause` before reopening the app if you want to review changes first.
+
+### Sidebar dashboard
+
+Fully quit and reopen the desktop app, then pin **Codex 双系统会话同步** under More or Customize sidebar if supported by your client. Opening the dashboard reads local status. An online index only confirms that the shared file is visible locally. Preview estimates changes. A confirmed sync rechecks the latest state before writing.
+
+If the sidebar entry is hidden, try `codex://plugins/codex-dualboot-sync@dualboot-tools/app/sync_panel` or run `node src/cli.mjs panel` from the plugin directory. The fallback uses a temporary loopback port and exits after 15 minutes of inactivity. Keep its launch URL private. To roll back, run the install command from a saved version and reopen the app.
+
+### Generated images
+
+For a completed generation with an embedded PNG and an absolute path from the other system, the receiving end saves a local copy under `$CODEX_HOME/dualboot-sync/portable-images/`. Comparisons and outgoing history use the sender's original path to preserve branch identity. The receiver does not open the sender's path. Existing cache entries must match the image bytes. Keep the local PNG cache private. External files without embedded data are outside this feature.
 
 ## Pair two installations
 
-Use Node.js 22.16 or newer and a recent Codex installation with plugin and paginated thread support. Open Codex and sign into your intended receiving ChatGPT workspace on each system. Both must have read and write access to the same private shared directory, for example when alternating between operating systems. Keep the vault outside any repository or public cloud folder. Use only one OS at a time.
+For a new pair, open Codex and sign into your intended receiving ChatGPT workspace on each system. Both must have read and write access to the same private shared directory, for example when alternating between operating systems. Keep the vault outside any repository or public cloud folder. Use only one OS at a time.
 
 The default mode requires the same account and workspace on both ends. **For a single person's CC Switch profiles**, add `--unified` to both setup commands. It includes locally readable sessions from other profiles, older sessions, and archives under the same Codex home. Each system receives into the account active at setup. Other profiles can contribute histories to the same vault. Only use this mode if all records and both endpoints belong to you and can be combined.
 
-On the first system select an empty, dedicated directory.
+On the first system select an empty, dedicated directory. These examples use manual mode. Replace the example paths with the same private folder as mounted on each system.
 
 ```powershell
-npx --yes @baixiangguo/codex-dualboot-sync@0.2.0 setup --shared 'E:\CodexDualBootVault'
-npx --yes @baixiangguo/codex-dualboot-sync@0.2.0 pair-code
+node src/cli.mjs setup --manual --no-install --shared 'S:\SyncExample'
+node src/cli.mjs pair-code
 ```
 
 Keep the pairing key private. Store it separately from the shared disk. Never put it in chat or command-line arguments. On the second system select the same directory using its local path.
 
 ```bash
-npx --yes @baixiangguo/codex-dualboot-sync@0.2.0 setup --join --shared '/Volumes/DataE/CodexDualBootVault'
+node src/cli.mjs setup --manual --no-install --join --shared '/Volumes/Shared/SyncExample'
 ```
 
-Enter the key at the hidden local prompt. Wait for the initial sync to finish and restart Codex. For manual operation use `--manual` on first setup. When the plugin is loaded in Codex, the server checks on startup and on changes to the session folders and vault index. Closing Codex stops that watcher. Before rebooting, wait for active turns to finish and run `sync` if necessary. A disk that was disconnected may need a manual sync after remounting.
+Enter the key at the hidden local prompt. On each system in turn, run `node src/cli.mjs preview --brief`. After reviewing the scope, run `node src/cli.mjs sync --brief` to exchange histories. Use `node src/cli.mjs resume` on each system to opt in to automatic sync. When enabled and loaded in Codex, the server checks on startup and on changes to the session folders and vault index. Closing Codex stops that watcher. Before rebooting, wait for active turns to finish and run `sync` if necessary. A disk that was disconnected may need a manual sync after remounting.
 
 ## Manage your library
 
-Use the plugin's `sync_status`, `sync_preview`, `sync_search` and `sync_now` tools. You can also install the CLI with `npm install -g @baixiangguo/codex-dualboot-sync`.
+The plugin provides `sync_panel`, `sync_status`, `sync_preview`, `sync_search` and `sync_now`. In the examples below, substitute `node src/cli.mjs` for `codex-dualboot-sync` when using the source checkout.
 
 ```text
 codex-dualboot-sync status --brief

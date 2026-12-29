@@ -1,0 +1,775 @@
+<!doctype html>
+<html lang="zh-CN" data-mode="@@MODE@@" data-version="@@VERSION@@">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Codex 双系统会话同步</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f8f9f9;
+        --surface: #fff;
+        --text: #1b2928;
+        --muted: #586864;
+        --line: #dfe6e4;
+        --accent: #096656;
+        --solid: #106c5e;
+        --hover: #eaf2f0;
+        --soft: #e5f6ef;
+        --warm: #835010;
+        --sand: #fff2dc;
+        --bad: #992b36;
+        --danger: #fcebee;
+        --mono: ui-monospace, Consolas, monospace;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme='light']) {
+          color-scheme: dark;
+        }
+      }
+      :root[data-theme='dark'] {
+        color-scheme: dark;
+      }
+      :root[data-theme='light'] {
+        color-scheme: light;
+      }
+      :root {
+        --bg: light-dark(#f8f9f9, #18191b);
+        --surface: light-dark(#fff, #212325);
+        --text: light-dark(#1b2928, #f3f5f4);
+        --muted: light-dark(#586864, #b3bcb9);
+        --line: light-dark(#dfe6e4, #393d3d);
+        --accent: light-dark(#096656, #8be4c5);
+        --hover: light-dark(#eaf2f0, #303834);
+        --soft: light-dark(#e5f6ef, #163d34);
+        --warm: light-dark(#835010, #ffd293);
+        --sand: light-dark(#fff2dc, #423425);
+        --bad: light-dark(#992b36, #ffb6bc);
+        --danger: light-dark(#fcebee, #452a2c);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font:
+          14px/1.6 system-ui,
+          'Segoe UI',
+          'Microsoft YaHei',
+          sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        overflow-wrap: anywhere;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      main {
+        max-width: 844px;
+        margin: auto;
+        padding: clamp(22px, 6vh, 70px) 24px 24px;
+      }
+      header,
+      .row,
+      .actions,
+      .head,
+      .brand,
+      .badge,
+      button {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      header,
+      .row,
+      .head {
+        justify-content: space-between;
+      }
+      header {
+        margin-bottom: 28px;
+      }
+      h1,
+      h2,
+      p {
+        margin: 0;
+      }
+      h1 {
+        font-size: clamp(19px, 3.2vw, 25px);
+        line-height: 1.35;
+        font-weight: 640;
+        letter-spacing: -0.02em;
+      }
+      h2 {
+        font-size: 17px;
+        font-weight: 620;
+      }
+      p,
+      small,
+      footer,
+      summary {
+        color: var(--muted);
+      }
+      small,
+      footer {
+        font-size: 12px;
+      }
+      svg {
+        width: 18px;
+        height: 18px;
+        fill: none;
+        stroke: currentColor;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        stroke-width: 1.7;
+        flex-shrink: 0;
+      }
+      .logo {
+        width: 46px;
+        height: 46px;
+        stroke: none;
+      }
+      button {
+        justify-content: center;
+        border: 1px solid var(--line);
+        background: var(--surface);
+        color: var(--text);
+        border-radius: 10px;
+        font: inherit;
+        font-weight: 550;
+        padding: 9px 16px;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      button:hover:not(:disabled) {
+        background: var(--hover);
+      }
+      button:focus-visible,
+      summary:focus-visible {
+        outline: 3px solid var(--accent);
+        outline-offset: 3px;
+      }
+      button:disabled {
+        cursor: default;
+        opacity: 0.48;
+      }
+      .primary {
+        background: var(--solid);
+        color: white;
+        border-color: transparent;
+      }
+      .primary:hover:not(:disabled) {
+        background: #0a594d;
+      }
+      #refresh {
+        padding: 8px 10px;
+        background: transparent;
+        border-color: transparent;
+        color: var(--muted);
+      }
+      #refresh:hover:not(:disabled) {
+        background: var(--hover);
+      }
+      .box {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        padding: 22px 24px;
+        margin-bottom: 16px;
+      }
+      .badge {
+        color: var(--accent);
+        background: var(--soft);
+        padding: 4px 10px;
+        border-radius: 20px;
+        gap: 6px;
+        font-size: 13px;
+        font-weight: 550;
+        white-space: nowrap;
+      }
+      .badge:before {
+        content: '';
+        width: 7px;
+        height: 7px;
+        background: currentColor;
+        border-radius: 50%;
+      }
+      .warn {
+        color: var(--warm);
+        background: var(--sand);
+      }
+      #info {
+        margin: 7px 0 19px;
+      }
+      #direction,
+      #event,
+      #error,
+      #progress,
+      #confirm {
+        border-radius: 10px;
+        padding: 12px 14px;
+        margin: 14px 0 0;
+      }
+      #event,
+      #error {
+        margin: 0 0 16px;
+      }
+      #error {
+        color: var(--bad);
+        background: var(--danger);
+      }
+      #confirm,
+      #progress {
+        background: var(--hover);
+      }
+      #confirm p {
+        margin: 6px 0 14px;
+        color: var(--text);
+      }
+      .actions {
+        flex-wrap: wrap;
+      }
+      .metrics {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        margin: 20px 0;
+      }
+      .metric {
+        border-left: 1px solid var(--line);
+        padding-left: clamp(14px, 4vw, 36px);
+      }
+      .metric:first-child {
+        border: 0;
+        padding: 0;
+      }
+      .metric span {
+        color: var(--muted);
+        display: flex;
+        gap: 5px;
+        align-items: center;
+      }
+      .metric svg {
+        color: var(--accent);
+      }
+      .metric strong {
+        display: block;
+        font-size: 32px;
+        line-height: 1.25;
+        font-weight: 580;
+        margin-top: 6px;
+        font-variant-numeric: tabular-nums;
+      }
+      details {
+        border-top: 1px solid var(--line);
+        padding-top: 13px;
+        margin-top: 15px;
+      }
+      summary {
+        cursor: pointer;
+      }
+      .row {
+        margin-top: 8px;
+        color: var(--muted);
+        gap: 20px;
+      }
+      .row b {
+        color: var(--text);
+        font-weight: 560;
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+      #stats {
+        font-size: 13px;
+      }
+      #stats:empty {
+        display: none;
+      }
+      #clock {
+        font-size: 13px;
+        color: var(--muted);
+      }
+      #progress:before {
+        display: inline-block;
+        content: '';
+        width: 12px;
+        height: 12px;
+        margin-right: 10px;
+        vertical-align: -1px;
+        border: 2px solid var(--accent);
+        border-right-color: transparent;
+        border-radius: 50%;
+        animation: spin 0.8s linear infinite;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #progress:before {
+          animation: none;
+        }
+      }
+      footer {
+        padding: 0 4px 12px;
+      }
+      footer details {
+        border: none;
+        margin: 0;
+        padding: 0;
+      }
+      footer p {
+        margin-top: 8px;
+      }
+      code {
+        font-family: var(--mono);
+        color: var(--text);
+      }
+      @media (max-width: 520px) {
+        main {
+          padding: 18px 14px;
+        }
+        .box {
+          padding: 16px;
+        }
+        header {
+          margin-bottom: 18px;
+        }
+        .logo {
+          width: 35px;
+          height: 35px;
+        }
+        #refresh span {
+          display: none;
+        }
+        .head {
+          flex-wrap: wrap;
+          gap: 5px;
+        }
+        .metric span {
+          font-size: 12px;
+        }
+        .metric strong {
+          font-size: 26px;
+        }
+        .actions button {
+          flex: 1;
+          padding: 9px 10px;
+        }
+        .brand {
+          gap: 8px;
+        }
+        .metric svg {
+          display: none;
+        }
+        #clock {
+          font-size: 12px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div class="brand">
+          <svg class="logo" viewBox="0 0 192 192" aria-hidden="true">
+            <rect width="192" height="192" rx="46" fill="#112e32" />
+            <g stroke-width="14">
+              <path d="M42 87V71q0-15 16-15h80l-19-19m19 19-19 19" stroke="#86f4cb" />
+              <path d="M150 105v16q0 15-16 15H54l19 19m-19-19 19-19" stroke="#f6ce83" />
+            </g>
+            <circle cx="96" cy="96" r="8" fill="white" />
+          </svg>
+          <div>
+            <h1>Codex 双系统会话同步</h1>
+            <small id="platform">Windows ↔ macOS</small>
+          </div>
+        </div>
+        <button id="refresh" aria-label="刷新状态" title="刷新状态">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1 7M20 4v6h-6" /></svg
+          ><span>刷新</span>
+        </button>
+      </header>
+      <div id="error" role="alert" hidden></div>
+      <div id="event" class="warn" hidden></div>
+      <section class="box" aria-label="同步控制">
+        <div class="head">
+          <h2 id="vault">共享会话库</h2>
+          <span class="badge" id="online" hidden></span>
+        </div>
+        <p id="info">正在读取本机状态…</p>
+        <div class="actions" id="actions">
+          <button id="preview" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="10" cy="10" r="6.5" />
+              <path d="m15 15 5 5" /></svg
+            >预览变更
+          </button>
+          <button id="sync" class="primary" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M3 10V9a3 3 0 0 1 3-3h13l-3-3m3 3-3 3M21 14v1a3 3 0 0 1-3 3H5l3 3m-3-3 3-3"
+              /></svg
+            >立即同步
+          </button>
+        </div>
+        <div id="confirm" role="group" aria-label="确认同步" hidden>
+          <strong>现在执行同步？</strong>
+          <p id="scope"></p>
+          <div class="actions">
+            <button id="back">取消</button><button id="apply" class="primary">确认同步</button>
+          </div>
+        </div>
+        <div id="progress" role="status" hidden></div>
+        <p class="warn" id="direction" hidden></p>
+      </section>
+      <section class="box" id="report" aria-live="polite" hidden>
+        <div class="head">
+          <h2 id="caption">上次同步</h2>
+          <span id="clock"></span>
+        </div>
+        <div class="metrics">
+          <div class="metric">
+            <span
+              ><svg viewBox="0 0 24 24"><path d="M12 16V4m-5 5 5-5 5 5M5 16v4h14v-4" /></svg
+              >发布到库</span
+            ><strong id="published">—</strong>
+          </div>
+          <div class="metric">
+            <span
+              ><svg viewBox="0 0 24 24"><path d="M12 4v12m-5-5 5 5 5-5M5 16v4h14v-4" /></svg
+              >新接收</span
+            ><strong id="received">—</strong>
+          </div>
+          <div class="metric">
+            <span
+              ><svg viewBox="0 0 24 24"><path d="M4 6h12M4 12h8M4 18h6m7-5v8m-4-4h8" /></svg
+              >续接会话</span
+            ><strong id="extended">—</strong>
+          </div>
+        </div>
+        <p id="stats"></p>
+        <details id="detail">
+          <summary id="summary"></summary>
+          <div id="rows"></div>
+        </details>
+      </section>
+      <footer>
+        <details id="help">
+          <summary>入口与恢复方式</summary>
+          <p>
+            在“更多”或“自定义侧边栏”中固定“Codex
+            双系统会话同步”，可拖到“插件”上方。若已满，请先取消固定一个不常用的入口。
+          </p>
+          <p>
+            若升级后入口消失，使用本机备用面板，或在插件目录运行
+            <code>node src/cli.mjs panel</code>。仍可在对话里说“查看双系统会话同步状态”。
+          </p>
+        </details>
+        <p id="version"></p>
+      </footer>
+    </main>
+    <script>
+      'use strict'
+      const $ = (id) => document.getElementById(id)
+      const { mode, version } = document.documentElement.dataset
+      const local = mode === 'local'
+      let state,
+        busy = false,
+        ready = local,
+        current,
+        token,
+        seq = 0
+      const pending = new Map()
+      const explain = {
+        busy: '另一个同步任务正在运行，请稍后刷新。',
+        'not-configured': '尚未配对。请先在本机终端完成配对。',
+        'vault-offline': '共享盘当前不可用，请重新挂载原来的共享盘。',
+        'account-changed': '账号已变更，请切回配对账号。',
+        'codex-missing': '未找到 Codex，请检查安装或设置 CODEX_BIN。',
+        'invalid-json': '本地配置或报告无法读取，请检查文件。',
+        'disk-full': '磁盘空间不足，请先腾出空间。',
+        'permission-denied': '无法访问原共享目录，请检查读写权限。',
+        forbidden: '本机连接已过期，请重新打开备用面板。',
+        expired: '本机服务已断开。请重新打开备用面板。',
+        timeout: '等待超时，请先刷新并核对上次结果，避免重复同步。',
+        bridge: '未能连接插件，请重新打开页面或使用备用面板。',
+        'watch-failed': '自动监听失败，请检查共享盘并重启 Codex。',
+        'unfinished-turn': '回合未结束或中断',
+        'no-readable-turns': '没有可读回合',
+        'active-writer': '正在写入',
+        'archived-local': '本机已归档',
+        'missing-parent': '缺少父会话',
+        'protected-or-unavailable': '受保护或不可用',
+        'verification-pending': '等待核对',
+        'missing-file': '文件缺失',
+        'source-changed': '源文件已变化',
+        unsupported: '不支持的记录',
+      }
+      function reason(code) {
+        return Object.hasOwn(explain, code)
+          ? explain[code]
+          : /^[a-z][a-z0-9-]{0,55}$/.test(code || '')
+            ? code
+            : '操作未完成，请刷新后检查。'
+      }
+      function note(id, text) {
+        $(id).textContent = text || ''
+        $(id).hidden = !text
+      }
+      function when(value) {
+        if (!value || !Number.isFinite(Date.parse(value))) return '暂无记录'
+        return new Date(value).toLocaleString('zh-CN', { hour12: false })
+      }
+      function row(name, n) {
+        const item = document.createElement('div'),
+          label = document.createElement('span'),
+          value = document.createElement('b')
+        item.className = 'row'
+        label.textContent = name
+        value.textContent = n
+        item.append(label, value)
+        $('rows').append(item)
+      }
+      function showReport(r) {
+        current = r
+        $('report').hidden = !r
+        note(
+          'direction',
+          r?.publishOnly
+            ? (r.preview ? '本次预计仅发布。' : '这次仅发布到共享库。') +
+                '切回配对账号后才能接收另一端的会话。'
+            : '',
+        )
+        if (!r) return
+        $('caption').textContent = r.preview
+          ? '变更预览 · 未写入'
+          : r.inProgress
+            ? '部分结果 · 尚无完成记录'
+            : '上次同步'
+        $('clock').textContent = when(r.finished || r.at)
+        for (const id of ['published', 'received', 'extended']) $(id).textContent = r[id] ?? '—'
+        $('stats').textContent = [
+          ['新分支', r.newBranches],
+          ['未匹配目录', r.unmapped],
+          ['无变化', r.unchanged],
+        ]
+          .filter(([, n]) => n > 0)
+          .map(([k, n]) => k + ' ' + n)
+          .join('　·　')
+        const skipped = Object.entries(r.skipped || {}).filter(
+          ([, n]) => Number.isSafeInteger(n) && n > 0,
+        )
+        const count = skipped.reduce((n, [, x]) => n + x, 0)
+        $('summary').textContent = (count ? '跳过 ' + count + ' 项 · ' : '') + '查看明细'
+        $('rows').replaceChildren()
+        for (const [k, n] of skipped) row('跳过 · ' + reason(k), n)
+        for (const [k, v] of [
+          ['新增分支', r.newBranches],
+          ['更新标题', r.titlesUpdated],
+          ['新建项目', r.projectsCreated],
+          ['关联项目', r.projectsLinked],
+          ['候选副本', r.duplicateCandidates],
+          ['已归档副本', r.duplicatesArchived],
+        ]) {
+          if (v != null && (v || state.organize || k === '新增分支')) row(k, v)
+        }
+        if (r.preview) row('上次同步完成', when(state.last?.finished))
+      }
+      function render(data) {
+        if (typeof data?.configured !== 'boolean') throw Error('bridge')
+        state = data
+        $('platform').textContent =
+          data.platform === 'windows' ? 'Windows 本机  ↔  macOS' : 'macOS 本机  ↔  Windows'
+        $('vault').textContent =
+          '共享会话库' +
+          (data.last?.uniqueBranches != null ? ' · ' + data.last.uniqueBranches + ' 条会话' : '')
+        $('online').classList.toggle('warn', !data.online)
+        note('online', !data.configured ? '未配对' : data.online ? '共享盘在线' : '共享盘离线')
+        $('info').textContent = !data.configured
+          ? explain['not-configured']
+          : !data.online
+            ? explain['vault-offline']
+            : [
+                data.unified ? '多配置统一库' : '同账号模式',
+                data.automatic ? '自动同步已开' : '已暂停同步',
+                data.organize ? '自动整理已开' : '整理已关',
+              ].join(' · ') + (!data.last ? '。暂无同步记录，可先预览。' : '')
+        const e = data.automaticEvent
+        note(
+          'event',
+          data.automatic && e && e.code !== 'complete'
+            ? '最近一次自动任务（' + when(e.at) + '） · ' + reason(e.code)
+            : '',
+        )
+        showReport(data.last)
+        controls()
+      }
+      function controls() {
+        const enabled = ready && !busy && state?.configured && state.online
+        for (const id of ['preview', 'sync', 'apply']) $(id).disabled = !enabled
+        $('refresh').disabled = busy || !ready
+      }
+      function confirmSync(show) {
+        $('confirm').hidden = !show
+        $('actions').hidden = show
+        if (show) {
+          $('scope').textContent =
+            (state.unified ? '包含本机多个配置和归档的历史。' : '只处理配对账号的历史。') +
+            (current?.publishOnly
+              ? '最近结果为仅发布，实际方向取决于当前账号。'
+              : '会发布已完成的会话，并按当前账号接收和续接历史。') +
+            (state.organize ? '同时更新标题、关联项目并归档已核实的重复副本。' : '') +
+            '将按最新状态重新检查。'
+          $('back').focus()
+        }
+      }
+      function decode(result) {
+        const text = result?.content?.find((x) => x.type === 'text')?.text
+        if (result?.isError) throw Error(text || 'bridge')
+        if (result?.structuredContent) return result.structuredContent
+        if (text) return JSON.parse(text)
+        throw Error('bridge')
+      }
+      function rpc(method, params, timeout = 120000) {
+        const id = ++seq
+        return new Promise((resolve, reject) => {
+          const timer = setTimeout(() => {
+            pending.delete(id)
+            reject(Error('timeout'))
+          }, timeout)
+          pending.set(id, { resolve, reject, timer })
+          window.parent.postMessage({ jsonrpc: '2.0', id, method, params }, '*')
+        })
+      }
+      async function call(name) {
+        if (!local)
+          return decode(
+            await rpc('tools/call', { name, arguments: {} }, name === 'sync_panel' ? 15000 : 600000),
+          )
+        const headers = { Authorization: 'Bearer ' + token }
+        if (name === 'sync_now') headers['X-Confirm-Sync'] = 'yes'
+        const response = await fetch('/' + name, {
+          method: 'POST',
+          headers,
+          redirect: 'error',
+          credentials: 'omit',
+        }).catch(() => {
+          throw Error('expired')
+        })
+        const data = await response.json()
+        if (!response.ok) throw Error(data.error || 'expired')
+        return data
+      }
+      function failure(err) {
+        note('error', reason(err.message))
+        if (!state) {
+          $('info').textContent = '暂时无法读取状态。'
+          $('help').open = true
+        }
+      }
+      async function act(name) {
+        if (busy || !ready) return
+        busy = true
+        confirmSync(false)
+        controls()
+        note('error', '')
+        const refresh = name === 'sync_panel'
+        note(
+          'progress',
+          refresh
+            ? '正在刷新…'
+            : name === 'sync_now'
+              ? '正在同步并核对结果，请勿重复提交…'
+              : '正在比较会话，预览不会传输数据…',
+        )
+        try {
+          const result = await call(name)
+          if (refresh) render(result)
+          else {
+            if (name === 'sync_now') render({ ...state, last: result })
+            else showReport(result)
+          }
+        } catch (err) {
+          failure(err)
+        } finally {
+          busy = false
+          note('progress', '')
+          controls()
+        }
+      }
+      $('refresh').onclick = () => act('sync_panel')
+      $('preview').onclick = () => act('sync_preview')
+      $('sync').onclick = () => confirmSync(true)
+      $('back').onclick = () => {
+        confirmSync(false)
+        $('sync').focus()
+      }
+      $('apply').onclick = () => {
+        if (!$('confirm').hidden) act('sync_now')
+      }
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && !$('confirm').hidden) $('back').click()
+      })
+      $('version').textContent =
+        'v' + version + '　·　' + (local ? '本机备用面板，空闲 15 分钟后断开' : 'Codex 插件面板')
+      controls()
+      function theme(ctx) {
+        if (['dark', 'light'].includes(ctx?.theme)) document.documentElement.dataset.theme = ctx.theme
+      }
+      async function start() {
+        if (local) {
+          token = location.hash.slice(1)
+          try {
+            if (/^[a-f0-9]{64}$/.test(token)) sessionStorage.setItem('panel-session', token)
+            else if (!token) token = sessionStorage.getItem('panel-session') || ''
+          } catch {}
+          history.replaceState(null, '', location.pathname)
+          if (!/^[a-f0-9]{64}$/.test(token)) throw Error('expired')
+          return act('sync_panel')
+        }
+        if (window.parent === window) throw Error('bridge')
+        window.addEventListener('message', (event) => {
+          const m = event.data
+          if (event.source !== window.parent || m?.jsonrpc !== '2.0') return
+          if (m.method === 'ui/notifications/host-context-changed') theme(m.params)
+          else if (m.method === 'ui/notifications/tool-result' && !busy && !state) {
+            try {
+              render(decode(m.params))
+            } catch (err) {
+              failure(err)
+            }
+          } else if (m.method === 'ui/resource-teardown' || m.method === 'ping') {
+            window.parent.postMessage({ jsonrpc: '2.0', id: m.id, result: {} }, '*')
+          } else if (!m.method && pending.has(m.id)) {
+            const p = pending.get(m.id)
+            clearTimeout(p.timer)
+            pending.delete(m.id)
+            if (m.error) p.reject(Error('bridge'))
+            else p.resolve(m.result)
+          }
+        })
+        const host = await rpc(
+          'ui/initialize',
+          {
+            protocolVersion: '2026-01-26',
+            appInfo: { name: 'dualboot-sync', version },
+            appCapabilities: { availableDisplayModes: ['fullscreen', 'inline'] },
+          },
+          12000,
+        )
+        theme(host.hostContext)
+        ready = true
+        controls()
+        window.parent.postMessage(
+          { jsonrpc: '2.0', method: 'ui/notifications/initialized', params: {} },
+          '*',
+        )
+        setTimeout(() => {
+          if (!state && !busy) act('sync_panel')
+        }, 1600)
+      }
+      start().catch(failure)
+    </script>
+  </body>
+</html>

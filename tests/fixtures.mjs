@@ -91,3 +91,25 @@ export function session(root, id, body, meta) {
   fs.writeFileSync(file, numbered(header(id, meta) + body))
   return file
 }
+
+// A synthetic one-pixel PNG with a foreign absolute path.
+export function imageTurn(id, text) {
+  const turnId = uuid7()
+  const events = turn(id, text, turnId).trimEnd().split('\n')
+  const image = {
+    type: 'ImageGeneration',
+    kind: 'image_gen.generation',
+    id: 'exec-' + uuid7(),
+    status: 'completed',
+    savedPath:
+      process.platform === 'win32'
+        ? '/example folder/images/pixel.png'
+        : 'C:\\Example Folder\\images\\pixel.png',
+    result:
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+  }
+  const event = JSON.parse(events.at(-2))
+  event.payload.item = image
+  events.splice(-1, 0, JSON.stringify(event))
+  return events.join('\n') + '\n'
+}

@@ -4,16 +4,46 @@
 
 **在 Windows 和 macOS 上接着聊同一条 Codex 会话。** 两边各安装一次插件，共用一个本地加密目录。正常续聊只补齐后续回合，出现分歧时保留两条历史。
 
-[GitHub](https://github.com/s17765152890-gif/codex-dualboot-sync) · [npm](https://www.npmjs.com/package/@baixiangguo/codex-dualboot-sync) · [English guide](https://github.com/s17765152890-gif/codex-dualboot-sync/blob/main/docs/EN.md) · [实现与测试](https://github.com/s17765152890-gif/codex-dualboot-sync/blob/main/docs/architecture.md)
+[GitHub](https://github.com/s17765152890-gif/codex-dualboot-sync) · [npm](https://www.npmjs.com/package/@baixiangguo/codex-dualboot-sync) · [English guide](https://github.com/s17765152890-gif/codex-dualboot-sync/blob/mac-20261229-sidebar-images/docs/EN.md) · [实现与测试](https://github.com/s17765152890-gif/codex-dualboot-sync/blob/mac-20261229-sidebar-images/docs/architecture.md)
 
 这是社区开发的本地 Codex 插件。它包含可在对话里调用的 MCP 工具、一项工作流技能和一个命令行程序。运行时只用 Node.js 内置模块。
 
-> **0.2.0 公开测试版**。插件使用 Codex 的实验性本地会话接口和磁盘格式。已用 Windows 版 Codex 在隔离环境中做双向读写测试。macOS 的路径转换已经测试，仍需真机验证。首次使用前建议备份两端的 Codex 数据。两端应使用相近版本。
+> **0.3.0 源码预览** · `@baixiangguo/codex-dualboot-sync@0.3.0`
+>
+> 这个分支包含侧栏面板和跨系统 PNG 历史修复。下面的安装命令直接使用分支源码。npm 上的 0.2.0 版本没有这两项改进。插件依赖 Codex 的实验性本地接口，首次使用前请备份两端的 Codex 数据。
 
-## 准备
+## 安装或升级
 
-- 两个系统都装好 Node.js 22.16 或更新版本，建议使用 Node.js 24 或 26，并在 Codex 桌面端或 CLI 登录。需要支持 `codex plugin`、`codex app-server` 和分页历史的版本。
-- 准备一个两个系统均能读写的私有共享卷。示例中的 `E:\CodexDualBootVault` 和 `/Volumes/DataE/CodexDualBootVault` 必须指向同一个目录。首次创建时选一个空目录。若 macOS 只能读取 NTFS，请先解决写入问题，或改用双方都能读写的本地卷。
+在每个系统上分别执行。需要 Git、Node.js 22.16 或更新版本，以及支持插件和分页历史的 Codex。已配对的用户可以直接升级，配对配置和自动同步开关会保留。
+
+```sh
+git clone --depth 1 --branch mac-20261229-sidebar-images https://github.com/s17765152890-gif/codex-dualboot-sync.git
+cd codex-dualboot-sync/plugins/codex-dualboot-sync
+node src/cli.mjs --version
+node src/cli.mjs install
+```
+
+保留这个目录，后续命令都在这里执行。若已克隆同一分支，在干净的工作区执行 `git pull --ff-only` 后重新运行安装命令。已配对且希望先预览的用户，可在重新打开桌面端前执行 `node src/cli.mjs pause`。
+
+## 打开同步面板
+
+完整退出并重新打开桌面端，在「更多」或「自定义侧边栏」中固定 **Codex 双系统会话同步**。可用入口和固定位置取决于客户端对 [MCP 全局入口](https://developers.openai.com/plugins/build/extensions) 的支持。
+
+- **查看状态**时，面板显示本机是否已配对、能否找到共享索引和最近一次同步的统计。另一端的实际接收结果需要在另一端核实。打开页面本身只查询状态。
+- **预览变更**会估算传输和分支数量。点「立即同步」后还需确认，插件才会按最新状态重新核对并写入。
+- 如果侧栏里找不到入口，尝试 `codex://plugins/codex-dualboot-sync@dualboot-tools/app/sync_panel`，或运行 `node src/cli.mjs panel`。备用面板只监听 `127.0.0.1` 的临时端口，空闲 15 分钟后退出。请勿分享启动链接。
+- 要回退，可从保留的旧版插件目录运行 `node src/cli.mjs install`，然后重新打开桌面端。请保留共享库、本机配置和已接收的历史。
+
+## 历史里的生成图片
+
+当一条已完成的生成记录包含 PNG 数据和另一端的绝对路径时，接收端会把图片写入本机 `$CODEX_HOME/dualboot-sync/portable-images/`，让 Codex 可以显示它。比较历史和回传时会恢复发送端的路径，避免只因路径不同多出一个分支。已绑定的主线在分叉点也会沿原来的分支续接。
+
+插件只使用记录中内嵌的图片数据。缺少内嵌内容的外部文件需要另行保留。相同内容可复用本机副本，目标内容冲突时会停止导入该条会话。缓存中的 PNG 是明文，请按私人资料保管。
+
+## 配对前的准备
+
+- 在两端分别登录拟接收会话的 ChatGPT 账号和工作区。
+- 准备一个两个系统均能读写的私有共享卷。示例中的 `S:\SyncExample` 和 `/Volumes/Shared/SyncExample` 必须指向同一个目录。首次创建时选一个空目录。若 macOS 只能读取 NTFS，请先解决写入问题，或改用双方都能读写的本地卷。
 - 两个系统轮流运行。避免同时挂载同一个可写目录，也不要把它放进 Git 仓库、公开网盘或自动发布目录。
 
 ## 选择模式
@@ -25,28 +55,28 @@
 
 **统一模式只适合本人独占的两端和所有相关账号。** 它会把其他本地配置中的会话带到选定的接收账号，可能包含提示、回复、代码、内嵌图片和工具输出。混有他人或组织隔离数据时，请使用默认模式。两端的模式必须一致。插件不读取 CC Switch 的密钥库，不打包登录文件，也不会把会话上传到 GitHub 或 npm。继续发送消息时，Codex 仍会按接收端配置将上下文发给所选模型提供方。
 
-## 最快安装
+## 首次配对
 
-下面演示个人统一模式。只同步同一账号时，两条安装命令都去掉 `--unified`。先装任意一端即可，第二端要加 `--join`。首次执行会安装插件、配置私有目录并进行一次同步。首次配置要在 Codex 登录可识别账号和工作区的 ChatGPT 身份。统一模式下随后切到其他身份或 API 配置时可以继续汇入历史，切回配对账号后接收。
+下面的示例使用同一账号和工作区，先手动预览。替换两端的示例路径，确保指向同一个私有目录。需要个人统一模式时，须在两端的 `setup` 命令中都加上 `--unified`。已配对的用户跳过本节。
 
-**第一端，例如 Windows PowerShell**
+**第一端 · Windows PowerShell**
 
 ```powershell
-npx --yes @baixiangguo/codex-dualboot-sync@0.2.0 setup --unified --shared 'E:\CodexDualBootVault'
-npx --yes @baixiangguo/codex-dualboot-sync@0.2.0 pair-code
+node src/cli.mjs setup --manual --no-install --shared 'S:\SyncExample'
+node src/cli.mjs pair-code
 ```
 
-第二条命令只在本机交互终端显示配对码。请私下保存，切换系统后需要输入一次。配对码是长期解密密钥，不能发到聊天、工单或共享目录。
+在本机终端私下保存配对码。它是长期解密密钥，请勿发到聊天、工单、版本库或共享目录。
 
-**第二端，例如 macOS 终端**
+**第二端 · macOS 终端**
 
 ```bash
-npx --yes @baixiangguo/codex-dualboot-sync@0.2.0 setup --unified --join --shared '/Volumes/DataE/CodexDualBootVault'
+node src/cli.mjs setup --manual --no-install --join --shared '/Volumes/Shared/SyncExample'
 ```
 
-在终端提示时粘贴配对码并回车，输入不会显示。首次同步大库可能需要较长时间，等命令完成后重启 Codex。配对完成后，两端都可以发送和接收会话。
+在本机终端的隐藏输入提示中输入配对码。随后在两端轮流运行 `node src/cli.mjs preview --brief`。核对范围后运行 `node src/cli.mjs sync --brief`，再切换系统接收。要开自动同步，在对应系统上运行 `node src/cli.mjs resume`。
 
-插件在 Codex 加载其 MCP 服务时检查一次，随后监听本地会话和共享索引变化。Codex 退出、服务未加载或暂停后不会在后台运行。没有系统服务或定时任务。切换系统前请等最后一轮结束，首次使用可用 `sync` 核实。共享盘中途掉线时，重新挂载后执行一次 `sync` 或重新启动 Codex。
+自动同步依赖 Codex 加载插件的 MCP 服务。服务启动时会检查一次，随后监听本地会话和共享索引变化。退出 Codex 或执行 `pause` 会停止监听。切换系统前请等最后一轮和同步结束。共享盘掉线后，重新挂载原卷再执行 `sync`。
 
 ## 在 Codex 里使用
 
@@ -54,6 +84,7 @@ npx --yes @baixiangguo/codex-dualboot-sync@0.2.0 setup --unified --join --shared
 
 | MCP 工具 | 用途 |
 | --- | --- |
+| `sync_panel` | 打开同步面板，默认只读（0.3.0） |
 | `sync_status` | 上次结果、挂载状态、自动同步开关 |
 | `sync_search` | 按标题、标签、路径或 ID 检索，最多返回 20 条元数据和可用的本地链接 |
 | `sync_preview` | 预估导入、导出和分支数量，不传输会话 |
@@ -61,7 +92,7 @@ npx --yes @baixiangguo/codex-dualboot-sync@0.2.0 setup --unified --join --shared
 
 ## 常用命令
 
-也可执行 `npm install -g @baixiangguo/codex-dualboot-sync` 后直接使用下面的命令。若未全局安装，将命令开头的 `codex-dualboot-sync` 换成 `npx --yes @baixiangguo/codex-dualboot-sync@0.2.0`。
+下面用 `codex-dualboot-sync` 简写命令。在本分支的插件目录中，请将它换成 `node src/cli.mjs`，例如 `node src/cli.mjs status --brief`。
 
 ```text
 codex-dualboot-sync status --brief
@@ -122,16 +153,14 @@ codex-dualboot-sync map --exclude "X:\\"
 - 新副本按本机目录、当前模型提供方和接收身份建立。原记录和原账号配置保留。同步历史不会执行旧命令。
 - 正在写入的会话会等待后续检查。遇到本地写锁请关闭仍占用该会话的客户端，再重试。无法可靠还原的中断历史只做恢复保留。删除和归档状态变化不会作为删除指令传播。改名同步需要开启整理功能。
 
-## 从 GitHub 安装
+## 另一种安装方式
 
-如果已通过上面的 npm 命令安装，跳过本节。也可以直接用 Codex 的 Git 市场功能安装。请确保桌面应用能从 PATH 找到 `node`。
+如果已按开头的命令安装，可以跳过本节。桌面端能从 `PATH` 找到 `node` 时，也可以通过 Git 市场指定这个分支。保留源码目录以运行配对和管理命令。
 
 ```sh
-codex plugin marketplace add s17765152890-gif/codex-dualboot-sync --ref v0.2.0
+codex plugin marketplace add s17765152890-gif/codex-dualboot-sync --ref mac-20261229-sidebar-images
 codex plugin add codex-dualboot-sync@dualboot-tools
 ```
-
-再用上面的 `setup` 命令配对，加上 `--no-install`，随后执行 `sync`。GitHub Release 同时提供单插件 ZIP 和 npm tarball。
 
 ## 数据与卸载
 

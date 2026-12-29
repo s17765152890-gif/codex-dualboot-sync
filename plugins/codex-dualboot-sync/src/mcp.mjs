@@ -5,6 +5,14 @@ import { home, local, version, problem, saveJSON, readJSON, inside } from './com
 import { indexName } from './vault.mjs'
 import { findSessions, run, settings, status, safeReason, profile, brief } from './sync.mjs'
 
+// A partially installed UI must not prevent the listener and the four text tools from starting.
+let panelModule
+try {
+  if (fs.existsSync(new URL('./panel.html', import.meta.url))) {
+    panelModule = await import('./panel.mjs')
+  }
+} catch {}
+
 // The worker also calls Codex. Never let that child start its own synchronization cycle.
 const nested = process.env.CDS_CHILD === '1'
 const methods = [
@@ -23,6 +31,9 @@ const methods = [
   name,
   description,
   inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  ...(['sync_preview', 'sync_now'].includes(name)
+    ? { _meta: { ui: { visibility: ['app', 'model'] } } }
+    : {}),
   annotations: { readOnlyHint, destructiveHint: false, openWorldHint: false, idempotentHint: true },
 }))
 methods.push({
@@ -195,17 +206,34 @@ async function handle(line) {
       protocolVersion: supported.includes(params?.protocolVersion)
         ? params.protocolVersion
         : supported[0],
-      capabilities: { tools: {} },
+      capabilities: panelModule ? { tools: {}, resources: {} } : { tools: {} },
       serverInfo: { name: 'dualboot-sync', version },
     })
   }
   if (method === 'ping') return reply(id, {})
-  if (method === 'tools/list') return reply(id, { tools: methods })
+  if (method === 'tools/list')
+    return reply(id, { tools: panelModule ? [...methods, panelModule.panelTool()] : methods })
+  if (method === 'resources/list')
+    return reply(id, { resources: panelModule ? [panelModule.panelResource] : [] })
+  if (method === 'resources/templates/list') return reply(id, { resourceTemplates: [] })
+  if (method === 'resources/read') {
+    if (!panelModule) return error(id, -32603, 'Dashboard unavailable. Use sync_status.')
+    if (params?.uri !== panelModule.panelResource.uri) return error(id, -32002, 'Unknown resource')
+    try {
+      return reply(id, { contents: [panelModule.readPanel()] })
+    } catch {
+      return error(id, -32603, 'Dashboard unavailable. Use sync_status or reinstall this plugin.')
+    }
+  }
   if (method !== 'tools/call') return error(id, -32601, 'Unknown method')
-  const args = params?.arguments || {}
+  const args = params?.arguments === undefined ? {} : params.arguments
+  const panel = !!panelModule && params?.name === 'sync_panel'
   const search = params?.name === 'sync_search'
   if (
-    !methods.some((t) => t.name === params?.name) ||
+    !args ||
+    typeof args !== 'object' ||
+    Array.isArray(args) ||
+    (!panel && !methods.some((t) => t.name === params?.name)) ||
     (search
       ? Object.keys(args).length !== 1 ||
         typeof args.query !== 'string' ||
@@ -215,11 +243,20 @@ async function handle(line) {
   )
     return error(id, -32602, 'Unknown tool or arguments')
   try {
-    const value = search
-      ? (await findSessions(args.query.trim())).slice(0, 20)
-      : params.name === 'sync_status'
-        ? { ...status(), automaticEvent: readJSON(eventPath, null) }
-        : await execute({ preview: params.name === 'sync_preview' })
+    if (panel) {
+      const data = panelModule.panelStatus()
+      return reply(id, {
+        content: [{ type: 'text', text: JSON.stringify(data) }],
+        structuredContent: data,
+      })
+    }
+    let value
+    if (search) value = (await findSessions(args.query.trim())).slice(0, 20)
+    else if (params.name === 'sync_status')
+      value = { ...status(), automaticEvent: readJSON(eventPath, null) }
+    else if (params.name === 'sync_preview') value = await execute({ preview: true })
+    else if (params.name === 'sync_now') value = await execute({ preview: false })
+    else return error(id, -32602, 'Unknown tool')
     return reply(id, { content: [{ type: 'text', text: JSON.stringify(value, brief) }] })
   } catch (e) {
     return reply(id, { isError: true, content: [{ type: 'text', text: safeReason(e) }] })
