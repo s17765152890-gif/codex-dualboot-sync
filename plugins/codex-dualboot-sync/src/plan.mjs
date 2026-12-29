@@ -46,7 +46,11 @@ export function reconcile(data, state, row, put) {
   check(idPattern.test(root) && idPattern.test(row.id), 'bad-id')
   const family = data.families[root] || { title: row.name, heads: [] }
   const preferred = old?.branch || row.id
-  let { head, op } = matchBranch(family.heads, row.turns, preferred)
+  // A sibling may still end at the common fork point. Keep a known binding
+  // on its own continuation even when that sibling is an exact prefix match.
+  const bound = old && family.heads.find((h) => h.branch === preferred && !h.alias)
+  const continuation = bound && prefix(row.turns, bound.turns)
+  let { head, op } = matchBranch(continuation ? [bound] : family.heads, row.turns, preferred)
   if (!old && row.forked && head && head.branch !== row.id && op !== 'same') op = 'branch'
   if (
     !old &&

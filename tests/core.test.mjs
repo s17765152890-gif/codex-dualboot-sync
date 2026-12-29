@@ -5,7 +5,7 @@ import path from 'node:path'
 import fs from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { temp, owner, session, turn, extend, numbered, header } from './fixtures.mjs'
+import { temp, owner, session, turn, imageTurn, extend, numbered, header } from './fixtures.mjs'
 import {
   acquire,
   dir,
@@ -302,4 +302,80 @@ test('MCP handshake, invalid arguments, unpaired startup and no leaked config', 
   assert.equal(JSON.parse(out[2].result.content[0].text).configured, false)
   assert.equal(out[3].error.code, -32602)
   assert.deepEqual(fs.readdirSync(root), [])
+})
+
+test('foreign PNG paths round-trip without changing branch identity or overwriting files', (t) => {
+  if (process.platform === 'win32') return t.skip('Windows paths already native')
+  const root = sandbox(t)
+  const id = uuid7()
+  const source = session(root, id, imageTurn(id, 'portable'), {
+    cwd: root, runtime_workspace_roots: [root],
+  })
+  const target = path.join(root, 'copy')
+  const convert = (out) => adapt(source, out, id, root, 'openai', 0, 0, null, root)
+  const original = analyze(lines(source))
+  convert(target)
+  const row = [...lines(target)].map((line) => JSON.parse(line)).find((r) => r.dualbootImageSource)
+  const item = row.payload.item
+  assert.equal(path.dirname(item.savedPath), path.join(fs.realpathSync(root), 'portable-images'))
+  assert.deepEqual(fs.readFileSync(item.savedPath), Buffer.from(item.result, 'base64'))
+  assert.deepEqual(analyze(lines(target)).turns, original.turns)
+  const local = { id, file: target }
+  const info = inspect(local, owner, new Map())
+  assert.equal(info.contentKey, original.contentKey)
+  const vault = new Vault(dir(path.join(root, 'relay')), keygen(), owner)
+  vault.create()
+  const blocks = publishBlocks(vault, local, owner, new Map(), info.stamp)
+  const raw = path.join(root, 'return')
+  unpack(vault, { source: id, blocks, size: info.size, turns: original.turns }, raw)
+  assert.deepEqual(fs.readFileSync(raw), fs.readFileSync(source))
+  fs.writeFileSync(item.savedPath, 'keep')
+  assert.throws(() => convert(path.join(root, 'other')), { reason: 'image-conflict' })
+  assert.equal(fs.readFileSync(item.savedPath, 'utf8'), 'keep')
+})
+
+test('a bound main does not switch to a sibling still at the fork point', () => {
+  const id = uuid7(), fork = uuid7()
+  const seed = ['first']
+  const data = { families: { [id]: { title: 'Example', heads: [
+    { branch: fork, source: fork, turns: seed },
+    { branch: id, source: id, turns: [...seed, 'second'] },
+  ] } } }
+  const state = { bindings: {
+    [id]: { root: id, branch: id, slot: 0, turns: seed },
+    [fork]: { root: id, branch: fork, slot: 1, turns: seed },
+  } }
+  assert.equal(reconcile(data, state, { id, turns: seed }, () => assert.fail()), 'pull')
+  assert.equal(state.bindings[id].branch, id)
+  const known = new Set([id, fork])
+  const jobs = pulls(data, state, known, known)
+  assert.deepEqual(jobs.map((j) => [j.id, j.op]), [[id, 'append']])
+  jobs[0].b.turns = jobs[0].head.turns
+  assert.deepEqual(pulls(data, state, known, known), [])
+})
+
+test('only a complete dead local lock is archived, preserving the exact record', (t) => {
+  const root = sandbox(t)
+  const file = path.join(root, '.sync-lock')
+  const module = new URL('../plugins/codex-dualboot-sync/src/common.mjs', import.meta.url)
+  const child = spawnSync(process.execPath, ['--input-type=module', '-e',
+    'import {acquire} from ' + JSON.stringify(module.href) + '; acquire(process.argv[1])', root])
+  assert.equal(child.status, 0)
+  const raw = fs.readFileSync(file)
+  const old = JSON.parse(raw)
+  for (const changed of [{ host: hash('foreign') }, { token: null }, { time: 0 }, { pid: -1 }]) {
+    const body = JSON.stringify({ ...old, ...changed })
+    fs.writeFileSync(file, body)
+    assert.throws(() => acquire(root), { reason: 'busy' })
+    assert.equal(fs.readFileSync(file, 'utf8'), body)
+  }
+  fs.writeFileSync(file, raw)
+  fs.writeFileSync(file + '.recovering', 'another contender')
+  assert.throws(() => acquire(root), { reason: 'busy' })
+  assert.deepEqual(fs.readFileSync(file), raw)
+  fs.unlinkSync(file + '.recovering')
+  acquire(root)()
+  const stale = fs.readdirSync(root).filter((entry) => entry.startsWith('.sync-lock.stale-'))
+  assert.equal(stale.length, 1)
+  assert.deepEqual(fs.readFileSync(path.join(root, stale[0])), raw)
 })

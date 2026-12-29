@@ -19,7 +19,7 @@ function rolloutPath(base, id, stamp) {
 async function proof(exe, tmp, source, id, turns, stamp) {
   const isolated = dir(path.join(tmp, 'testhome'))
   const file = rolloutPath(isolated, id, stamp)
-  adapt(source, file, id, tmp, 'openai')
+  adapt(source, file, id, tmp, 'openai', 0, 0, null, isolated)
   await withCodex(
     async (s) => {
       await s.resume(id, file, tmp)
@@ -90,7 +90,7 @@ export async function receive(ctx, job) {
             check(same(analyze(lines(file)).turns, head.turns), 'recovery-conflict')
           } else {
             check(!fs.existsSync(file) && !current, 'target-exists')
-            adapt(raw, staged, id, cwd, provider, 0, 0, cfg.unified ? s.identity : null)
+            adapt(raw, staged, id, cwd, provider, 0, 0, cfg.unified ? s.identity : null, privateDir)
             check(same(analyze(lines(staged)).turns, head.turns), 'staging-mismatch')
             b.started = true
             save()
@@ -129,6 +129,8 @@ export async function receive(ctx, job) {
             provider,
             parsed.summary[local.turns.length].start,
             local.meta.history_mode === 'paginated' ? local.recordsSeen : 0,
+            null,
+            privateDir,
           )
           check(!s.dead, 'lost-writer-lock')
           b.refresh = true

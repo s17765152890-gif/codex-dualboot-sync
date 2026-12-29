@@ -96,10 +96,16 @@ export function acquire(root) {
       }
     } catch (err) {
       if (err.code !== 'EEXIST') throw err
-      let dead = false
+      let dead = false, previous
       try {
         const old = readJSON(p)
-        if (old.host === owner.host && Number.isInteger(old.pid)) {
+        previous = old.token
+        if (
+          old.host === owner.host &&
+          Number.isSafeInteger(old.pid) && old.pid > 0 && old.pid <= 0x7fffffff &&
+          typeof old.token === 'string' && idPattern.test(old.token) &&
+          Number.isSafeInteger(old.time) && old.time > 0
+        ) {
           try {
             process.kill(old.pid, 0)
           } catch (e) {
@@ -109,7 +115,21 @@ export function acquire(root) {
       } catch {}
       if (!dead)
         throw problem('busy', 'Sync is locked. Check whether another Codex process is syncing.')
-      fs.renameSync(p, p + '.stale-' + randomUUID())
+      // Two contenders can observe the same dead PID. Serialize recovery
+      // and recheck ownership before archiving anything.
+      const guard = p + '.recovering'
+      try {
+        fs.writeFileSync(guard, owner.token, { flag: 'wx', mode: 0o600 })
+      } catch (e) {
+        if (e.code === 'EEXIST') throw problem('busy')
+        throw e
+      }
+      try {
+        check(readJSON(p, {}).token === previous, 'busy')
+        fs.renameSync(p, p + '.stale-' + randomUUID())
+      } finally {
+        if (fs.readFileSync(guard, 'utf8') === owner.token) fs.unlinkSync(guard)
+      }
     }
   }
   throw problem('busy')

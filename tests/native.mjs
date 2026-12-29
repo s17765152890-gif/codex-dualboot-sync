@@ -3,7 +3,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import assert from 'node:assert/strict'
-import { temp, owner, turn, session, extend } from './fixtures.mjs'
+import { temp, owner, turn, imageTurn, session, extend } from './fixtures.mjs'
 import { dir, uuid7 } from '../plugins/codex-dualboot-sync/src/common.mjs'
 import { Vault, keygen } from '../plugins/codex-dualboot-sync/src/vault.mjs'
 import { analyze, lines } from '../plugins/codex-dualboot-sync/src/history.mjs'
@@ -29,7 +29,7 @@ const profile = (n) => ({
 const a = profile('a'),
   b = profile('b'),
   id = uuid7()
-const first = turn(id, 'Seed 测试')
+const first = imageTurn(id, 'Seed 测试')
 const file = session(a.root, id, first, { cwd: tmp })
 function inventory(ctx) {
   const list = []
@@ -68,7 +68,13 @@ try {
   inventory(b)
   const dest = b.rows.get(id).file
   assert.equal(analyze(lines(dest)).summary[0].texts[0][1][0], 'Seed 测试')
-  extend(dest, turn(id, 'From B'))
+  if (process.platform !== 'win32') {
+    const image = [...lines(dest)].map((b) => JSON.parse(b)).find((r) => r.dualbootImageSource)
+    const saved = image.payload.item.savedPath
+    assert.equal(path.dirname(saved), path.join(fs.realpathSync(b.privateDir), 'portable-images'))
+    assert.deepEqual(fs.readFileSync(saved), Buffer.from(image.payload.item.result, 'base64'))
+  }
+  extend(dest, imageTurn(id, 'From B'))
   await cycle(b)
   const before = fs.readFileSync(file)
   assert.equal(await cycle(a), 1)
