@@ -29,6 +29,10 @@ node src/cli.mjs install
 
 完整退出并重新打开桌面端，在「更多」或「自定义侧边栏」中固定 **Codex 双系统会话同步**。可用入口和固定位置取决于客户端对 [MCP 全局入口](https://developers.openai.com/plugins/build/extensions) 的支持。
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/s17765152890-gif/codex-dualboot-sync/mac-20261229-sidebar-images/docs/images/codex-sync-sidebar.png" alt="Codex 左侧栏中，黄色箭头指向「站点」下方的「Codex 双系统会话同步」入口" width="274">
+</p>
+
 - **查看状态**时，面板显示本机是否已配对、能否找到共享索引和最近一次同步的统计。另一端的实际接收结果需要在另一端核实。打开页面本身只查询状态。
 - **预览变更**会估算传输和分支数量。点「立即同步」后还需确认，插件才会按最新状态重新核对并写入。
 - 如果侧栏里找不到入口，尝试 `codex://plugins/codex-dualboot-sync@dualboot-tools/app/sync_panel`，或运行 `node src/cli.mjs panel`。备用面板只监听 `127.0.0.1` 的临时端口，空闲 15 分钟后退出。请勿分享启动链接。
